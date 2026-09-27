@@ -1,0 +1,6 @@
+{
+  "name": "CROUS Watch",
+  "description": "Surveillance et alertes en temps réel des logements étudiants CROUS disponibles en France.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
