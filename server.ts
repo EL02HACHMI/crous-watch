@@ -1,4 +1,4 @@
-import express, { Request, Response } from 'express';
+import express, { NextFunction, Request, Response } from 'express';
 import path from 'path';
 import dotenv from 'dotenv';
 import { checkDatabaseConnection, db, isDatabaseConfigured } from './src/db/index.ts';
@@ -13,9 +13,9 @@ import {
   users,
   alertMatches,
 } from './src/db/schema.ts';
-import { requireAuth, optionalAuth, AuthRequest } from './src/middleware/auth.ts';
+import { requireAuth, requireAdmin, optionalAuth, AuthRequest } from './src/middleware/auth.ts';
 import { MonitoringWorker } from './src/services/monitoring/monitoringWorker.ts';
-import { getCrousProvider } from './src/services/crous/CrousProvider.ts';
+import { getCrousProvider, getHousingProviders } from './src/services/crous/CrousProvider.ts';
 import { RealCrousProvider } from './src/services/crous/RealCrousProvider.ts';
 import { eq, desc, and, lte, gte, sql } from 'drizzle-orm';
 import { matchesAlert } from './src/services/crous/matchingEngine.ts';
@@ -29,16 +29,102 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
+const allowedOrigins = new Set(
+  (process.env.CORS_ORIGIN || process.env.APP_URL || 'http://localhost:3000')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+);
+
+function securityHeaders(req: Request, res: Response, next: NextFunction) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+}
+
+function corsMiddleware(req: Request, res: Response, next: NextFunction) {
+  const origin = req.headers.origin;
+  const isLocalDev = process.env.NODE_ENV !== 'production' && origin?.startsWith('http://localhost:');
+
+  if (origin && (allowedOrigins.has(origin) || isLocalDev)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+  next();
+}
+
+function createRateLimiter(options: { windowMs: number; max: number; name: string }) {
+  const hits = new Map<string, { count: number; resetAt: number }>();
+
+  return (req: Request, res: Response, next: NextFunction) => {
+    const now = Date.now();
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const key = `${options.name}:${ip}`;
+    const current = hits.get(key);
+
+    if (!current || current.resetAt <= now) {
+      hits.set(key, { count: 1, resetAt: now + options.windowMs });
+      return next();
+    }
+
+    current.count++;
+    if (current.count > options.max) {
+      res.setHeader('Retry-After', String(Math.ceil((current.resetAt - now) / 1000)));
+      return res.status(429).json({ error: 'Too many requests. Please retry later.' });
+    }
+
+    next();
+  };
+}
+
+const publicApiRateLimit = createRateLimiter({ name: 'public-api', windowMs: 60_000, max: 120 });
+const writeRateLimit = createRateLimiter({ name: 'write-api', windowMs: 60_000, max: 30 });
+const monitoringTriggerRateLimit = createRateLimiter({ name: 'monitoring-trigger', windowMs: 15 * 60_000, max: 5 });
+
+app.use(securityHeaders);
+app.use(corsMiddleware);
+app.use('/api', publicApiRateLimit);
 app.use(express.json());
 
 // Healthcheck endpoint for production deployment monitoring
 app.get('/api/health', async (req: Request, res: Response) => {
   try {
     await checkDatabaseConnection();
+    const sources = await Promise.all(getHousingProviders().map((provider) => provider.getStatus()));
+    const runtime = MonitoringWorker.getRuntimeStatus();
     res.json({
       status: 'ok',
       database: 'connected',
-      app: 'CROUS Watch',
+      app: 'Veilleo',
+      providers: sources.map((source) => ({
+        id: source.id,
+        status: source.status,
+        lastSuccessAt: source.lastSuccessAt || null,
+        lastFailureAt: source.lastFailureAt || null,
+        consecutiveFailures: source.consecutiveFailures || 0,
+        circuitState: source.circuitState || null,
+        metrics: source.metrics || null,
+      })),
+      monitoring: {
+        isRunning: runtime.isRunning,
+        schedulerEnabled: runtime.schedulerEnabled,
+        automaticMonitoringEnabled: runtime.automaticMonitoringEnabled,
+        lastRun: runtime.lastRun
+          ? {
+            status: runtime.lastRun.status,
+            completedAt: runtime.lastRun.completedAt || null,
+            durationMs: runtime.lastRun.durationMs || null,
+          }
+          : null,
+      },
       timestamp: new Date().toISOString(),
       uptime: Math.floor(process.uptime()),
       env: process.env.NODE_ENV || 'development',
@@ -52,6 +138,15 @@ app.get('/api/health', async (req: Request, res: Response) => {
   }
 });
 
+app.get('/api/sources', async (req: Request, res: Response) => {
+  try {
+    const sources = await Promise.all(getHousingProviders().map((provider) => provider.getStatus()));
+    res.json({ sources });
+  } catch (error: any) {
+    res.status(500).json({ error: error?.message || 'Unable to load source statuses' });
+  }
+});
+
 // --- Authentication endpoints ---
 app.get('/api/auth/me', requireAuth, (req: AuthRequest, res: Response) => {
   res.json({
@@ -60,7 +155,7 @@ app.get('/api/auth/me', requireAuth, (req: AuthRequest, res: Response) => {
   });
 });
 
-app.post('/api/auth/sync', requireAuth, async (req: AuthRequest, res: Response) => {
+app.post('/api/auth/sync', writeRateLimit, requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const { displayName } = req.body;
     if (req.user && displayName) {
@@ -137,7 +232,27 @@ function validateAlertPayload(payload: Record<string, unknown>, partial = false)
 async function getLiveOffers(query: Record<string, unknown>) {
   const city = typeof query.city === 'string' ? query.city.trim() : '';
   const provider = getCrousProvider();
-  const offers = await provider.search({ city });
+  const offers = await provider.search({
+    city,
+    reason: 'frontend_search',
+    maxPrice: query.maxPrice ? Number(query.maxPrice) : undefined,
+    minSurface: query.minSurface ? Number(query.minSurface) : undefined,
+    accommodationTypes: typeof query.accommodationType === 'string' && query.accommodationType !== 'all'
+      ? [query.accommodationType]
+      : undefined,
+    cohabitationTypes: typeof query.cohabitationType === 'string' && query.cohabitationType !== 'all'
+      ? [query.cohabitationType]
+      : undefined,
+    accessibility: query.accessibility === 'true',
+  });
+
+  const toStableLiveId = (externalId: string) => {
+    let hash = 0;
+    for (const character of externalId) {
+      hash = ((hash << 5) - hash + character.charCodeAt(0)) | 0;
+    }
+    return -Math.max(1, Math.abs(hash));
+  };
 
   const filteredOffers = offers
     .filter((offer) => query.available !== 'true' || offer.available)
@@ -146,9 +261,12 @@ async function getLiveOffers(query: Record<string, unknown>) {
     .filter((offer) => query.accommodationType === 'all' || !query.accommodationType || offer.accommodationType === query.accommodationType)
     .filter((offer) => query.cohabitationType === 'all' || !query.cohabitationType || offer.cohabitationType === query.cohabitationType)
     .filter((offer) => query.accessibility !== 'true' || offer.accessibility)
-    .map((offer, index) => ({
+    .map((offer) => ({
       ...offer,
-      id: -(index + 1),
+      id: toStableLiveId(offer.externalId),
+      sourceListingId: offer.sourceListingId || offer.sourceId,
+      originalUrl: offer.originalUrl || offer.officialUrl,
+      officialUrl: offer.originalUrl || offer.officialUrl,
       isFavorite: false,
     }));
 
@@ -161,71 +279,13 @@ async function getLiveOffers(query: Record<string, unknown>) {
 // --- Housing Offers endpoints ---
 app.get('/api/offers', optionalAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const { city, maxPrice, minSurface, accommodationType, cohabitationType, accessibility, available } = req.query;
-
-    if (!isDatabaseConfigured()) {
-      return res.status(503).json({
-        error: 'PostgreSQL is not configured',
-        databaseUnavailable: true,
-      });
-    }
-
-    let query = db.select().from(housingOffers);
-    const conditions = [];
-
-    if (city && typeof city === 'string' && city.trim() !== '') {
-      conditions.push(sql`LOWER(${housingOffers.city}) LIKE LOWER(${'%' + city.trim() + '%'})`);
-    }
-
-    if (maxPrice && !isNaN(Number(maxPrice))) {
-      conditions.push(lte(housingOffers.price, Number(maxPrice)));
-    }
-
-    if (minSurface && !isNaN(Number(minSurface))) {
-      conditions.push(gte(housingOffers.surface, Number(minSurface)));
-    }
-
-    if (accommodationType && typeof accommodationType === 'string' && accommodationType !== 'all') {
-      conditions.push(eq(housingOffers.accommodationType, accommodationType));
-    }
-
-    if (cohabitationType && typeof cohabitationType === 'string' && cohabitationType !== 'all') {
-      conditions.push(eq(housingOffers.cohabitationType, cohabitationType));
-    }
-
-    if (accessibility === 'true') {
-      conditions.push(eq(housingOffers.accessibility, true));
-    }
-
-    if (available === 'true') {
-      conditions.push(eq(housingOffers.available, true));
-    }
-
-    let results = conditions.length > 0
-      ? await query.where(and(...conditions)).orderBy(desc(housingOffers.updatedAt))
-      : await query.orderBy(desc(housingOffers.updatedAt));
-
-    // If user is authenticated, attach favorite status
-    let userFavoriteIds = new Set<number>();
-    if (req.user) {
-      const userFavs = await db
-        .select({ offerId: favorites.offerId })
-        .from(favorites)
-        .where(eq(favorites.userId, req.user.uid));
-      userFavs.forEach((f) => userFavoriteIds.add(f.offerId));
-    }
-
-    const decorated = results.map((offer) => ({
-      ...offer,
-      isFavorite: userFavoriteIds.has(offer.id),
-    }));
-
-    res.json(decorated);
+    const live = await getLiveOffers(req.query as Record<string, unknown>);
+    return res.json(live.offers);
   } catch (error: any) {
     console.error('Error fetching offers:', error);
     res.status(503).json({
-      error: 'Failed to read housing offers from PostgreSQL',
-      databaseUnavailable: true,
+      error: 'Impossible de récupérer les logements actuellement. Veuillez réessayer.',
+      sourceUnavailable: true,
     });
   }
 });
@@ -295,7 +355,7 @@ app.get('/api/favorites', requireAuth, async (req: AuthRequest, res: Response) =
   }
 });
 
-app.post('/api/offers/:id/favorite', requireAuth, async (req: AuthRequest, res: Response) => {
+app.post('/api/offers/:id/favorite', writeRateLimit, requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const offerId = Number(req.params.id);
     const existing = await db
@@ -315,7 +375,7 @@ app.post('/api/offers/:id/favorite', requireAuth, async (req: AuthRequest, res: 
   }
 });
 
-app.delete('/api/offers/:id/favorite', requireAuth, async (req: AuthRequest, res: Response) => {
+app.delete('/api/offers/:id/favorite', writeRateLimit, requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const offerId = Number(req.params.id);
     await db
@@ -353,7 +413,7 @@ app.get('/api/alerts', requireAuth, async (req: AuthRequest, res: Response) => {
   }
 });
 
-app.post('/api/alerts', requireAuth, async (req: AuthRequest, res: Response) => {
+app.post('/api/alerts', writeRateLimit, requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const {
       name,
@@ -396,8 +456,9 @@ app.post('/api/alerts', requireAuth, async (req: AuthRequest, res: Response) => 
       })
       .returning();
 
-    // Trigger an immediate monitoring run for this city so the user sees results immediately
-    MonitoringWorker.runCycle(newAlert.city).catch(console.error);
+    if (process.env.MONITORING_RUN_ON_ALERT_CREATE === 'true') {
+      MonitoringWorker.runCycle(newAlert.city).catch(console.error);
+    }
 
     res.status(201).json(newAlert);
   } catch (error: any) {
@@ -437,7 +498,7 @@ app.get('/api/alerts/:id', requireAuth, async (req: AuthRequest, res: Response) 
   }
 });
 
-app.patch('/api/alerts/:id', requireAuth, async (req: AuthRequest, res: Response) => {
+app.patch('/api/alerts/:id', writeRateLimit, requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const alertId = Number(req.params.id);
     const validationError = validateAlertPayload(req.body, true);
@@ -492,7 +553,7 @@ app.patch('/api/alerts/:id', requireAuth, async (req: AuthRequest, res: Response
   }
 });
 
-app.post('/api/alerts/:id/toggle', requireAuth, async (req: AuthRequest, res: Response) => {
+app.post('/api/alerts/:id/toggle', writeRateLimit, requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const alertId = Number(req.params.id);
     const [current] = await db
@@ -514,7 +575,7 @@ app.post('/api/alerts/:id/toggle', requireAuth, async (req: AuthRequest, res: Re
   }
 });
 
-app.delete('/api/alerts/:id', requireAuth, async (req: AuthRequest, res: Response) => {
+app.delete('/api/alerts/:id', writeRateLimit, requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const alertId = Number(req.params.id);
     const [ownedAlert] = await db
@@ -561,7 +622,7 @@ app.get('/api/notifications', requireAuth, async (req: AuthRequest, res: Respons
   }
 });
 
-app.patch('/api/notifications/:id/read', requireAuth, async (req: AuthRequest, res: Response) => {
+app.patch('/api/notifications/:id/read', writeRateLimit, requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const id = Number(req.params.id);
     await db
@@ -574,7 +635,7 @@ app.patch('/api/notifications/:id/read', requireAuth, async (req: AuthRequest, r
   }
 });
 
-app.post('/api/notifications/read-all', requireAuth, async (req: AuthRequest, res: Response) => {
+app.post('/api/notifications/read-all', writeRateLimit, requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     await db
       .update(notifications)
@@ -587,7 +648,38 @@ app.post('/api/notifications/read-all', requireAuth, async (req: AuthRequest, re
 });
 
 // --- Monitoring & Admin Status endpoints ---
-app.get('/api/monitoring/status', requireAuth, async (req: AuthRequest, res: Response) => {
+app.get('/api/monitoring/user-status', requireAuth, async (req: AuthRequest, res: Response) => {
+  try {
+    const [latestLog] = await db
+      .select()
+      .from(monitoringLogs)
+      .orderBy(desc(monitoringLogs.createdAt))
+      .limit(1);
+
+    const runtime = MonitoringWorker.getRuntimeStatus();
+    const sources = await Promise.all(getHousingProviders().map((provider) => provider.getStatus()));
+    const primarySource = sources[0] || null;
+    const intervalMs = Number(process.env.MONITORING_INTERVAL_MS || 15 * 60 * 1000);
+    const lastCheck = latestLog?.createdAt || runtime.lastRun?.completedAt || null;
+    const nextCheck = lastCheck ? new Date(new Date(lastCheck).getTime() + intervalMs).toISOString() : null;
+    const providerStatus = primarySource?.status || null;
+
+    res.json({
+      monitoring: true,
+      provider: primarySource ? { id: primarySource.id, name: primarySource.name, status: providerStatus } : null,
+      status: providerStatus === 'FAILED' || latestLog?.status === 'FAILED' ? 'degraded' : 'healthy',
+      lastCheck,
+      nextCheck,
+      lastSuccess: primarySource?.lastSuccessAt || null,
+      lastFailure: latestLog?.status === 'FAILED' ? latestLog.createdAt : null,
+      duration: latestLog?.durationMs ?? runtime.lastRun?.durationMs ?? null,
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/api/monitoring/status', requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const [latestLog] = await db
       .select()
@@ -605,8 +697,9 @@ app.get('/api/monitoring/status', requireAuth, async (req: AuthRequest, res: Res
       .where(eq(alerts.isActive, true));
 
     res.json({
-      status: 'operational',
+      status: latestLog?.status || 'DEGRADED',
       latestLog: latestLog || null,
+      sources: await Promise.all(getHousingProviders().map((provider) => provider.getStatus())),
       totalOffers: Number(totalOffersCount?.count || 0),
       activeAlerts: Number(activeAlertsCount?.count || 0),
       lastCheckedAt: latestLog ? latestLog.createdAt : new Date(),
@@ -616,7 +709,7 @@ app.get('/api/monitoring/status', requireAuth, async (req: AuthRequest, res: Res
   }
 });
 
-app.post('/api/monitoring/trigger', requireAuth, async (req: AuthRequest, res: Response) => {
+app.post('/api/monitoring/trigger', monitoringTriggerRateLimit, requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const city = req.body?.city || 'Amiens';
     const result = await MonitoringWorker.runCycle(city);
@@ -626,7 +719,7 @@ app.post('/api/monitoring/trigger', requireAuth, async (req: AuthRequest, res: R
   }
 });
 
-app.get('/api/admin/stats', requireAuth, async (req: AuthRequest, res: Response) => {
+app.get('/api/admin/stats', requireAdmin, async (req: AuthRequest, res: Response) => {
   try {
     const [usersCount] = await db.select({ count: sql<number>`count(*)` }).from(users);
     const [alertsCount] = await db.select({ count: sql<number>`count(*)` }).from(alerts);
@@ -651,7 +744,8 @@ app.get('/api/admin/stats', requireAuth, async (req: AuthRequest, res: Response)
       offers: Number(offersCount?.count || 0),
       activeOffers: Number(activeOffersCount?.count || 0),
       notificationsSent: Number(notificationsCount?.count || 0),
-      status: 'Operational',
+      status: recentLogs[0]?.status || 'DEGRADED',
+      sources: await Promise.all(getHousingProviders().map((provider) => provider.getStatus())),
       recentLogs,
     });
   } catch (error: any) {
@@ -747,9 +841,6 @@ app.get('/api/seo/content', (req: Request, res: Response) => {
   res.json(content);
 });
 
-// Start background worker scheduler
-MonitoringWorker.startScheduler();
-
 // Mount Vite or static file serving
 async function startServer() {
   if (process.env.NODE_ENV === 'production') {
@@ -767,8 +858,23 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`CROUS Watch server running on http://0.0.0.0:${PORT}`);
+    console.log(`Veilleo server running on http://0.0.0.0:${PORT}`);
   });
 }
 
-startServer().catch(console.error);
+export { app };
+
+if (process.env.NODE_ENV !== 'test') {
+  // Start background worker scheduler. The monitoring logic itself remains callable
+  // independently for cron/worker deployments.
+  MonitoringWorker.startScheduler();
+
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(signal, () => {
+      MonitoringWorker.stopScheduler();
+      process.exit(0);
+    });
+  }
+
+  startServer().catch(console.error);
+}

@@ -43,7 +43,7 @@ export const GuidesPage: React.FC = () => {
           <div className="p-4 bg-blue-50 rounded-2xl border border-blue-100 text-blue-900 text-xs">
             <strong>Règle d'or en phase complémentaire :</strong> La règle du <em>premier arrivé, premier servi</em>{' '}
             s'applique souvent pour bloquer un logement. C'est précisément pour cela que la surveillance automatisée
-            avec <strong>CROUS Watch</strong> vous donne un avantage décisif.
+            avec <strong>Veilleo</strong> vous donne un avantage décisif.
           </div>
         </div>
       </article>

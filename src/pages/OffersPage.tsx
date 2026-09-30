@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Search,
@@ -47,9 +47,14 @@ export const OffersPage: React.FC<OffersPageProps> = ({
   const [selectedOffer, setSelectedOffer] = useState<HousingOfferItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [sourceUnavailable, setSourceUnavailable] = useState(false);
+  const requestSeq = useRef(0);
 
   const fetchOffers = async () => {
+    const currentRequest = requestSeq.current + 1;
+    requestSeq.current = currentRequest;
     setLoading(true);
+    setSourceUnavailable(false);
+    setOffers([]);
     try {
       const params = new URLSearchParams();
       if (city) params.set('city', city);
@@ -64,6 +69,7 @@ export const OffersPage: React.FC<OffersPageProps> = ({
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
       const res = await fetch(`/api/offers?${params.toString()}`, { headers });
+      if (currentRequest !== requestSeq.current) return;
       if (res.status === 503) {
         setSourceUnavailable(true);
         setOffers([]);
@@ -71,18 +77,31 @@ export const OffersPage: React.FC<OffersPageProps> = ({
       }
       if (res.ok) {
         const data = await res.json();
+        if (currentRequest !== requestSeq.current) return;
         setSourceUnavailable(false);
         setOffers(data);
+      } else {
+        setSourceUnavailable(true);
+        setOffers([]);
       }
     } catch (err) {
       console.error('Fetch offers error:', err);
+      if (currentRequest === requestSeq.current) {
+        setSourceUnavailable(true);
+        setOffers([]);
+      }
     } finally {
-      setLoading(false);
+      if (currentRequest === requestSeq.current) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    fetchOffers();
+    const timeout = setTimeout(() => {
+      fetchOffers();
+    }, 700);
+    return () => clearTimeout(timeout);
   }, [city, maxPrice, minSurface, accommodationType, onlyAvailable, accessibility, token]);
 
   const handleToggleFavorite = async (id: number) => {
@@ -109,10 +128,10 @@ export const OffersPage: React.FC<OffersPageProps> = ({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
-            Logements CROUS disponibles
+            Logements CROUS
           </h1>
           <p className="text-xs text-slate-500">
-            Résultats indexés directement sur TrouverUnLogement Crous • Mise à jour en continu
+            Consultez les logements actuellement disponibles sur le réseau CROUS officiel.
           </p>
         </div>
 
@@ -143,7 +162,7 @@ export const OffersPage: React.FC<OffersPageProps> = ({
             onClick={onOpenNewAlert}
             className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition"
           >
-            <Bell className="w-3.5 h-3.5" /> Alerte sur ces filtres
+            <Bell className="w-3.5 h-3.5" /> Créer une alerte CROUS
           </button>
         </div>
       </div>
@@ -267,11 +286,10 @@ export const OffersPage: React.FC<OffersPageProps> = ({
         <div className="bg-white rounded-3xl p-10 text-center space-y-4 border border-slate-200">
           <Search className="w-12 h-12 text-slate-300 mx-auto" />
           <h3 className="text-lg font-bold text-slate-900">
-            Aucun logement trouvé pour ces critères ({city})
+            Aucun logement disponible correspondant à votre recherche actuellement{city ? ` (${city})` : ''}
           </h3>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Les chambres et studios CROUS partent très vite. Vous pouvez élargir vos critères ou créer une alerte
-            pour recevoir un email dès qu'une chambre se libère !
+            Veilleo n'affiche que les logements réellement retournés par la source officielle CROUS. Vous pouvez élargir vos critères ou créer une alerte.
           </p>
           <div className="flex items-center justify-center gap-3 pt-2">
             <button
@@ -289,7 +307,7 @@ export const OffersPage: React.FC<OffersPageProps> = ({
               onClick={onOpenNewAlert}
               className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm"
             >
-              Créer une alerte pour {city}
+              Créer une alerte CROUS{city ? ` pour ${city}` : ''}
             </button>
           </div>
         </div>
@@ -299,7 +317,7 @@ export const OffersPage: React.FC<OffersPageProps> = ({
             <HousingCard
               key={offer.id}
               offer={offer}
-              onToggleFavorite={handleToggleFavorite}
+              onToggleFavorite={offer.id > 0 ? handleToggleFavorite : undefined}
               onOpenDetails={onOpenOfferDetails}
               onCreateSimilarAlert={() => onOpenNewAlert()}
             />
@@ -333,7 +351,7 @@ export const OffersPage: React.FC<OffersPageProps> = ({
                 </div>
                 <HousingCard
                   offer={selectedOffer}
-                  onToggleFavorite={handleToggleFavorite}
+                  onToggleFavorite={selectedOffer.id > 0 ? handleToggleFavorite : undefined}
                   onOpenDetails={onOpenOfferDetails}
                   onCreateSimilarAlert={() => onOpenNewAlert()}
                 />
@@ -350,8 +368,8 @@ export const OffersPage: React.FC<OffersPageProps> = ({
                     className="cursor-pointer"
                   >
                     <HousingCard
-                      offer={offer}
-                      onToggleFavorite={handleToggleFavorite}
+                     offer={offer}
+                      onToggleFavorite={offer.id > 0 ? handleToggleFavorite : undefined}
                       onOpenDetails={onOpenOfferDetails}
                       onCreateSimilarAlert={() => onOpenNewAlert()}
                     />

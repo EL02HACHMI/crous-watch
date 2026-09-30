@@ -36,6 +36,10 @@ export const HousingDetailModal: React.FC<HousingDetailModalProps> = ({
 
   useEffect(() => {
     if (!offer) return;
+    if (offer.id < 0) {
+      setDetails(null);
+      return;
+    }
     const fetchDetails = async () => {
       setLoading(true);
       try {
@@ -60,6 +64,7 @@ export const HousingDetailModal: React.FC<HousingDetailModalProps> = ({
   const displayData = details || offer;
   const historyList = details?.history || [];
   const eventsList = details?.events || [];
+  const sourceUrl = offer.originalUrl || offer.officialUrl;
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
@@ -177,7 +182,7 @@ export const HousingDetailModal: React.FC<HousingDetailModalProps> = ({
           {/* Historical price & availability changes */}
           <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200">
             <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-              <History className="w-4 h-4 text-blue-600" /> Historique des observations du robot CROUS Watch
+              <History className="w-4 h-4 text-blue-600" /> Historique des observations du robot Veilleo
             </h4>
             {historyList.length > 0 ? (
               <div className="space-y-2 mt-3">
@@ -209,7 +214,7 @@ export const HousingDetailModal: React.FC<HousingDetailModalProps> = ({
           <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-3 text-xs text-amber-900">
             <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <p>
-              <strong>Rappel important :</strong> CROUS Watch ne prend aucun frais et n'attribue aucun
+              <strong>Rappel important :</strong> Veilleo ne prend aucun frais et n'attribue aucun
               logement. Cliquez sur le bouton ci-dessous pour être redirigé vers le site officiel{' '}
               <em>trouverunlogement.lescrous.fr</em> et candidater directement.
             </p>
@@ -218,7 +223,7 @@ export const HousingDetailModal: React.FC<HousingDetailModalProps> = ({
           {/* Bottom Actions */}
           <div className="pt-2 flex flex-col sm:flex-row items-center gap-3">
             <a
-              href={offer.officialUrl}
+              href={sourceUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="w-full sm:flex-1 py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md shadow-blue-500/20 text-center flex items-center justify-center gap-2 transition"

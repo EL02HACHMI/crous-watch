@@ -269,7 +269,7 @@ export const AdminSeoPage: React.FC = () => {
 
             <div className="flex justify-end pt-2">
               <Link
-                to={`/logement-crous/${selectedCity}${selectedType ? '/' + selectedType : ''}`}
+                to={`/crous/${selectedCity}${selectedType ? '/' + selectedType : ''}`}
                 className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
               >
                 Ouvrir la page en direct <ArrowRight className="w-3.5 h-3.5" />

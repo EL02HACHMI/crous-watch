@@ -14,6 +14,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.tsx';
+import { brand } from '../lib/brand.ts';
 
 interface NavbarProps {
   onOpenAuth: (mode?: 'login' | 'register') => void;
@@ -21,7 +22,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenNewAlert }) => {
-  const { user, logout, token } = useAuth();
+  const { user, logout, token, dbUser } = useAuth();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -51,7 +52,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenNewAlert }) =>
 
   const navLinks = [
     { name: 'Accueil', path: '/', icon: Home },
-    { name: 'Logements', path: '/offers', icon: Search },
+    { name: 'Logements CROUS', path: '/crous', icon: Search },
+    { name: 'Comment ça marche', path: '/comment-ca-marche', icon: CheckCircle2 },
     { name: 'Tableau de bord', path: '/dashboard', icon: Sliders, protected: true },
     { name: 'Mes alertes', path: '/alerts', icon: Bell, protected: true },
     { name: 'Favoris', path: '/favorites', icon: Heart, protected: true },
@@ -66,7 +68,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenNewAlert }) =>
           Surveillance 24/7 active
         </span>
         <span className="hidden sm:inline">
-          Service d'alerte indépendant pour étudiants – Redirection vers le portail officiel Les Crous
+          Veille indépendante des logements CROUS officiels
         </span>
       </div>
 
@@ -81,14 +83,14 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenNewAlert }) =>
               <div>
                 <div className="flex items-center gap-1.5">
                   <span className="font-extrabold text-xl tracking-tight text-slate-900">
-                    CROUS<span className="text-blue-600">Watch</span>
+                    {brand.name}
                   </span>
                   <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
                     Beta
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 hidden sm:block">
-                  Surveillance des résidences universitaires
+                  Surveillance des logements CROUS
                 </p>
               </div>
             </Link>
@@ -104,11 +106,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenNewAlert }) =>
                 <Link
                   key={link.path}
                   to={link.path}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition ${
-                    isActive
-                      ? 'bg-blue-50 text-blue-600 font-semibold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition ${isActive
+                    ? 'bg-blue-50 text-blue-600 font-semibold'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    }`}
                 >
                   <Icon className="w-4 h-4" />
                   {link.name}
@@ -125,7 +126,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenNewAlert }) =>
                   onClick={onOpenNewAlert}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition"
                 >
-                  + Créer une alerte
+                  + Créer une alerte CROUS
                 </button>
 
                 <Link
@@ -141,13 +142,15 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenNewAlert }) =>
                   )}
                 </Link>
 
-                <Link
-                  to="/admin"
-                  className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition"
-                  title="Monitoring & Admin"
-                >
-                  <Shield className="w-5 h-5" />
-                </Link>
+                {dbUser?.role === 'admin' && (
+                  <Link
+                    to="/admin"
+                    className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition"
+                    title="Monitoring & Admin"
+                  >
+                    <Shield className="w-5 h-5" />
+                  </Link>
+                )}
 
                 <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
                   <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-xs">
@@ -177,7 +180,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenNewAlert }) =>
                   onClick={() => onOpenAuth('register')}
                   className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition"
                 >
-                  Créer une alerte
+                  Créer une alerte CROUS
                 </button>
               </div>
             )}
@@ -239,15 +242,17 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenNewAlert }) =>
                   }}
                   className="w-full py-2.5 rounded-xl bg-blue-600 text-white font-semibold text-sm shadow text-center"
                 >
-                  + Créer une alerte
+                  + Créer une alerte CROUS
                 </button>
-                <Link
-                  to="/admin"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-2 px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg"
-                >
-                  <Shield className="w-4 h-4" /> Statut monitoring & Logs
-                </Link>
+                {dbUser?.role === 'admin' && (
+                  <Link
+                    to="/admin"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-2 px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg"
+                  >
+                    <Shield className="w-4 h-4" /> Statut monitoring & Logs
+                  </Link>
+                )}
                 <button
                   onClick={() => {
                     setMobileMenuOpen(false);
@@ -267,7 +272,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth, onOpenNewAlert }) =>
                   }}
                   className="w-full py-2.5 rounded-xl bg-blue-600 text-white font-semibold text-sm text-center shadow"
                 >
-                  Créer un compte & mes alertes
+                  Créer un compte & mes alertes CROUS
                 </button>
                 <button
                   onClick={() => {

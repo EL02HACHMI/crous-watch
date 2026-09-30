@@ -127,7 +127,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
             Mes Alertes de Surveillance
           </h1>
           <p className="text-xs text-slate-500">
-            Le robot CROUS Watch surveille ces critères toutes les 10 à 30 minutes et vous avertit automatiquement.
+            Veilleo surveille ces critères CROUS selon la cadence serveur configurée et vous avertit automatiquement.
           </p>
         </div>
 
@@ -216,7 +216,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400 font-medium">Notifications :</span>
                     <span className="font-semibold text-blue-600">
-                      {[alert.notificationEmail && 'Email', alert.notificationPush && 'Push']
+                      {[alert.notificationEmail && 'Email', alert.notificationPush && 'Push bientôt disponible']
                         .filter(Boolean)
                         .join(' + ') || 'Aucune'}
                     </span>
@@ -233,10 +233,10 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
 
               <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
                 <Link
-                  to={`/offers?city=${encodeURIComponent(alert.city)}&maxPrice=${alert.maxPrice}&minSurface=${alert.minSurface}`}
+                  to={`/crous?city=${encodeURIComponent(alert.city)}&maxPrice=${alert.maxPrice}&minSurface=${alert.minSurface}`}
                   className="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1"
                 >
-                  Voir les offres <ExternalLink className="w-3.5 h-3.5" />
+                  Voir les logements CROUS <ExternalLink className="w-3.5 h-3.5" />
                 </Link>
 
                 <div className="flex items-center gap-1">

@@ -22,7 +22,13 @@ export const requireAuth = async (
 
   const token = authHeader.split('Bearer ')[1];
   try {
-    const decodedToken = await adminAuth.verifyIdToken(token);
+    const decodedToken = process.env.NODE_ENV === 'test' && token.startsWith('test:')
+      ? ({
+        uid: token.slice('test:'.length),
+        email: `${token.slice('test:'.length)}@example.test`,
+        name: 'Test user',
+      } as unknown as DecodedIdToken)
+      : await adminAuth.verifyIdToken(token);
     req.user = decodedToken;
 
     // Ensure user exists in Cloud SQL
@@ -59,7 +65,13 @@ export const optionalAuth = async (
   }
   const token = authHeader.split('Bearer ')[1];
   try {
-    const decodedToken = await adminAuth.verifyIdToken(token);
+    const decodedToken = process.env.NODE_ENV === 'test' && token.startsWith('test:')
+      ? ({
+        uid: token.slice('test:'.length),
+        email: `${token.slice('test:'.length)}@example.test`,
+        name: 'Test user',
+      } as unknown as DecodedIdToken)
+      : await adminAuth.verifyIdToken(token);
     req.user = decodedToken;
     const existing = await db.select().from(users).where(eq(users.uid, decodedToken.uid));
     if (existing.length > 0) {
@@ -67,6 +79,19 @@ export const optionalAuth = async (
     }
   } catch (e) {
     // Ignore optional auth failures
+  }
+  next();
+};
+
+export const requireAdmin = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  await requireAuth(req, res, () => undefined);
+  if (res.headersSent) return;
+  if (req.dbUser?.role !== 'admin') {
+    return res.status(403).json({ error: 'Forbidden: administrator role required' });
   }
   next();
 };

@@ -13,46 +13,100 @@ import {
 import { getCrousProvider } from '../crous/CrousProvider.ts';
 import { matchesAlert } from '../crous/matchingEngine.ts';
 import { eq, and } from 'drizzle-orm';
-import type { CrousProvider, OfferEventType } from '../crous/types.ts';
+import type { HousingProvider, OfferEventType } from '../crous/types.ts';
 import { sendResendEmail } from '../email/resend.ts';
+
+type DetectedOfferEvent = {
+  eventType: OfferEventType;
+  eventKey: string;
+  details: string;
+};
 
 export class MonitoringWorker {
   private static isRunning = false;
-
-  public static async runCycle(targetCity?: string): Promise<{
+  private static schedulerTimer: NodeJS.Timeout | null = null;
+  private static initialTimer: NodeJS.Timeout | null = null;
+  private static lastRun: {
+    startedAt: string;
+    completedAt?: string;
+    status: 'SUCCESS' | 'PARTIAL' | 'FAILED' | 'RUNNING';
+    durationMs?: number;
     offersFound: number;
     newOffers: number;
     matchesFound: number;
     notificationsSent: number;
+    failedCities: string[];
+    sourceUnavailable: boolean;
+    error: string | null;
+  } | null = null;
+
+  private static decimalKey(value: number | null | undefined): string {
+    return Number(value ?? 0).toFixed(2);
+  }
+
+  public static getRuntimeStatus() {
+    return {
+      isRunning: this.isRunning,
+      schedulerEnabled: Boolean(this.schedulerTimer),
+      automaticMonitoringEnabled: this.monitoringEnabledByEnv(),
+      lastRun: this.lastRun,
+    };
+  }
+
+  public static async runCycle(targetCity?: string): Promise<{
+    status: 'SUCCESS' | 'PARTIAL' | 'FAILED';
+    failedCities: string[];
+    offersFound: number;
+    newOffers: number;
+    matchesFound: number;
+    notificationsSent: number;
+    sourceUnavailable: boolean;
     durationMs: number;
   }> {
     return this.runCycleWithProvider(getCrousProvider(), targetCity);
   }
 
-  public static async runCycleWithProvider(provider: CrousProvider, targetCity?: string): Promise<{
+  public static async runCycleWithProvider(provider: HousingProvider, targetCity?: string): Promise<{
+    status: 'SUCCESS' | 'PARTIAL' | 'FAILED';
+    failedCities: string[];
     offersFound: number;
     newOffers: number;
     matchesFound: number;
     notificationsSent: number;
+    sourceUnavailable: boolean;
     durationMs: number;
   }> {
     if (!isDatabaseConfigured()) {
       console.warn('Monitoring disabled: PostgreSQL is not configured. This instance cannot sync real CROUS listings to the database.');
-      return { offersFound: 0, newOffers: 0, matchesFound: 0, notificationsSent: 0, durationMs: 0 };
+      return { status: 'FAILED', failedCities: [], offersFound: 0, newOffers: 0, matchesFound: 0, notificationsSent: 0, sourceUnavailable: false, durationMs: 0 };
     }
 
     if (this.isRunning) {
       console.log('Monitoring cycle already in progress, skipping concurrent run.');
-      return { offersFound: 0, newOffers: 0, matchesFound: 0, notificationsSent: 0, durationMs: 0 };
+      return { status: 'FAILED', failedCities: [], offersFound: 0, newOffers: 0, matchesFound: 0, notificationsSent: 0, sourceUnavailable: false, durationMs: 0 };
     }
 
     this.isRunning = true;
     const startTime = Date.now();
+    this.lastRun = {
+      startedAt: new Date(startTime).toISOString(),
+      status: 'RUNNING',
+      offersFound: 0,
+      newOffers: 0,
+      matchesFound: 0,
+      notificationsSent: 0,
+      failedCities: [],
+      sourceUnavailable: false,
+      error: null,
+    };
+    console.log(`Monitoring cycle started${targetCity ? ` for ${targetCity}` : ''}`);
     let totalOffersFound = 0;
     let totalNewOffers = 0;
     let totalMatchesFound = 0;
     let totalNotificationsSent = 0;
     let executionError: string | null = null;
+    let sourceUnavailable = false;
+    const failedCities: string[] = [];
 
     try {
       // 1. Determine which cities to monitor: active alerts + default cities
@@ -75,8 +129,21 @@ export class MonitoringWorker {
       }
 
       for (const city of citiesToMonitor) {
+        let offers;
         try {
-          const offers = await provider.search({ city });
+          offers = await provider.search({ city, reason: targetCity ? 'manual_monitoring' : 'monitoring' });
+        } catch (err: any) {
+          sourceUnavailable = true;
+          const message = err?.message || 'Source CROUS indisponible';
+          console.error(`CROUS source unavailable while monitoring ${city}; stopping this cycle.`, err);
+          executionError = executionError
+            ? `${executionError}; ${city}: ${message}`
+            : `${city}: ${message}`;
+          failedCities.push(city);
+          break;
+        }
+
+        try {
           totalOffersFound += offers.length;
 
           for (const offer of offers) {
@@ -87,8 +154,7 @@ export class MonitoringWorker {
               .where(eq(housingOffers.externalId, offer.externalId));
 
             let offerId: number;
-            let eventType: OfferEventType | null = null;
-            let eventDetails = '';
+            const detectedEvents: DetectedOfferEvent[] = [];
 
             if (existing.length === 0) {
               // Brand new offer
@@ -124,8 +190,11 @@ export class MonitoringWorker {
 
               offerId = inserted.id;
               totalNewOffers++;
-              eventType = 'NEW_OFFER';
-              eventDetails = `Nouveau logement CROUS détecté à ${offer.city} : ${offer.residenceName} (${offer.surface} m², ${offer.price} €/mois)`;
+              detectedEvents.push({
+                eventType: 'NEW_OFFER',
+                eventKey: `new:${offer.externalId}`,
+                details: `Nouveau logement CROUS détecté à ${offer.city} : ${offer.residenceName} (${offer.surface} m², ${offer.price} €/mois)`,
+              });
 
               // Add initial history entry
               await db.insert(offerHistory).values({
@@ -138,8 +207,8 @@ export class MonitoringWorker {
               const current = existing[0];
               offerId = current.id;
 
-              const priceChanged = current.price !== offer.price;
-              const surfaceChanged = current.surface !== offer.surface;
+              const priceChanged = Number(current.price) !== Number(offer.price);
+              const surfaceChanged = Number(current.surface) !== Number(offer.surface);
               const availabilityChanged = current.available !== offer.available;
               const detailsChanged =
                 current.residenceName !== offer.residenceName ||
@@ -150,20 +219,46 @@ export class MonitoringWorker {
                 current.accessibility !== offer.accessibility;
 
               if (!current.available && offer.available) {
-                eventType = 'BECAME_AVAILABLE';
-                eventDetails = `Logement de nouveau disponible (${offer.price} €/mois)`;
-              } else if (current.available && !offer.available) {
-                eventType = 'NO_LONGER_AVAILABLE';
-                eventDetails = `Logement désormais indisponible ou attribué`;
-              } else if (priceChanged) {
-                eventType = 'PRICE_CHANGED';
-                eventDetails = `Prix modifié : de ${current.price} € à ${offer.price} €`;
-              } else if (surfaceChanged) {
-                eventType = 'SURFACE_CHANGED';
-                eventDetails = `Surface modifiée : de ${current.surface} m² à ${offer.surface} m²`;
-              } else if (detailsChanged) {
-                eventType = 'UPDATED';
-                eventDetails = 'Informations du logement modifiées';
+                detectedEvents.push({
+                  eventType: 'BECAME_AVAILABLE',
+                  eventKey: 'availability:false->true',
+                  details: `Logement de nouveau disponible (${offer.price} €/mois)`,
+                });
+              }
+              if (current.available && !offer.available) {
+                detectedEvents.push({
+                  eventType: 'NO_LONGER_AVAILABLE',
+                  eventKey: 'availability:true->false',
+                  details: 'Logement désormais indisponible ou attribué',
+                });
+              }
+              if (priceChanged) {
+                detectedEvents.push({
+                  eventType: 'PRICE_CHANGED',
+                  eventKey: `price:${MonitoringWorker.decimalKey(current.price)}->${MonitoringWorker.decimalKey(offer.price)}`,
+                  details: `Prix modifié : de ${current.price} € à ${offer.price} €`,
+                });
+              }
+              if (surfaceChanged) {
+                detectedEvents.push({
+                  eventType: 'SURFACE_CHANGED',
+                  eventKey: `surface:${MonitoringWorker.decimalKey(current.surface)}->${MonitoringWorker.decimalKey(offer.surface)}`,
+                  details: `Surface modifiée : de ${current.surface} m² à ${offer.surface} m²`,
+                });
+              }
+              if (detailsChanged && !priceChanged && !surfaceChanged && !availabilityChanged) {
+                detectedEvents.push({
+                  eventType: 'UPDATED',
+                  eventKey: `updated:${offer.externalId}:${[
+                    offer.residenceName,
+                    offer.address,
+                    offer.accommodationType,
+                    offer.cohabitationType,
+                    offer.officialUrl,
+                    String(offer.accessibility),
+                  ].join('|')}`,
+                  details: 'Informations du logement modifiées',
+                });
               }
 
               if (priceChanged || surfaceChanged || availabilityChanged || detailsChanged) {
@@ -197,13 +292,21 @@ export class MonitoringWorker {
                 .where(eq(housingOffers.id, offerId));
             }
 
-            // Record event if change occurred
-            if (eventType) {
-              await db.insert(offerEvents).values({
-                offerId,
-                eventType,
-                details: eventDetails,
-              });
+            const recordedEvents: DetectedOfferEvent[] = [];
+            for (const event of detectedEvents) {
+              const insertedEvent = await db
+                .insert(offerEvents)
+                .values({
+                  offerId,
+                  eventType: event.eventType,
+                  eventKey: event.eventKey,
+                  details: event.details,
+                })
+                .onConflictDoNothing()
+                .returning({ id: offerEvents.id });
+              if (insertedEvent.length > 0) {
+                recordedEvents.push(event);
+              }
             }
 
             // Run matching engine against all relevant active alerts
@@ -231,41 +334,38 @@ export class MonitoringWorker {
                     .where(eq(alertMatches.id, existingMatch[0].id));
                 }
 
-                const shouldNotify = eventType === 'NEW_OFFER' ||
-                  eventType === 'BECAME_AVAILABLE' ||
-                  eventType === 'PRICE_CHANGED';
-                const targetEventType = eventType || 'MATCH_UPDATED';
-                const alreadyNotified = shouldNotify && eventType !== 'PRICE_CHANGED'
-                  ? await db
-                    .select()
-                    .from(notificationEvents)
-                    .where(
-                      and(
-                        eq(notificationEvents.userId, alert.userId),
-                        eq(notificationEvents.alertId, alert.id),
-                        eq(notificationEvents.offerId, offerId),
-                        eq(notificationEvents.eventType, targetEventType)
-                      )
-                    )
-                  : [];
+                const notifiableEvents = recordedEvents.filter((event) =>
+                  event.eventType === 'NEW_OFFER' ||
+                  event.eventType === 'BECAME_AVAILABLE' ||
+                  event.eventType === 'PRICE_CHANGED'
+                );
 
-                if (shouldNotify && alreadyNotified.length === 0) {
-                  // Register deduplication record
-                  await db.insert(notificationEvents).values({
-                    userId: alert.userId,
-                    alertId: alert.id,
-                    offerId,
-                    eventType: targetEventType,
-                    channel: 'in_app',
-                  });
+                for (const event of notifiableEvents) {
+                  const registered = await db
+                    .insert(notificationEvents)
+                    .values({
+                      userId: alert.userId,
+                      alertId: alert.id,
+                      offerId,
+                      eventType: event.eventType,
+                      eventKey: event.eventKey,
+                      channel: 'in_app',
+                      status: 'SENT',
+                    })
+                    .onConflictDoNothing()
+                    .returning({ id: notificationEvents.id });
+
+                  if (registered.length === 0) {
+                    continue;
+                  }
 
                   // Create user notification
                   const title =
-                    targetEventType === 'PRICE_CHANGED'
-                      ? `💰 Baisse de prix : ${offer.residenceName}`
-                      : targetEventType === 'BECAME_AVAILABLE'
-                        ? `🟢 Logement de nouveau disponible à ${offer.city}`
-                        : `🏠 Nouveau logement CROUS disponible à ${offer.city}`;
+                    event.eventType === 'PRICE_CHANGED'
+                      ? `Prix modifié : ${offer.residenceName}`
+                      : event.eventType === 'BECAME_AVAILABLE'
+                        ? `Logement de nouveau disponible à ${offer.city}`
+                        : `Nouveau logement CROUS disponible à ${offer.city}`;
 
                   const message = `${offer.residenceName} (${offer.surface} m², ${offer.price} €/mois). Correspond à votre alerte "${alert.name}".`;
 
@@ -275,7 +375,7 @@ export class MonitoringWorker {
                     offerId,
                     title,
                     message,
-                    eventType: targetEventType,
+                    eventType: event.eventType,
                     isRead: false,
                   });
 
@@ -286,14 +386,46 @@ export class MonitoringWorker {
                       .where(eq(users.uid, alert.userId));
 
                     if (user?.email) {
+                      const [emailEvent] = await db
+                        .insert(notificationEvents)
+                        .values({
+                          userId: alert.userId,
+                          alertId: alert.id,
+                          offerId,
+                          eventType: event.eventType,
+                          eventKey: event.eventKey,
+                          channel: 'email',
+                          status: 'PENDING',
+                        })
+                        .onConflictDoNothing()
+                        .returning({ id: notificationEvents.id });
+
                       try {
-                        await sendResendEmail({
-                          to: user.email,
-                          subject: title,
-                          html: `<h2>${title}</h2><p>${message}</p><p><a href="${offer.officialUrl}">Voir le logement sur le site officiel CROUS</a></p>`,
-                        });
+                        const sent = await sendResendEmail({
+                            to: user.email,
+                            subject: title,
+                            html: `<h2>${title}</h2><p>${message}</p><p><a href="${offer.officialUrl}">Voir le logement sur le site officiel CROUS</a></p>`,
+                          });
+                        if (emailEvent) {
+                          await db
+                            .update(notificationEvents)
+                            .set({
+                              status: sent ? 'SENT' : 'FAILED',
+                              error: sent ? null : 'RESEND_API_KEY is not configured',
+                            })
+                            .where(eq(notificationEvents.id, emailEvent.id));
+                        }
                       } catch (emailError) {
                         console.error('Email notification failed:', emailError);
+                        if (emailEvent) {
+                          await db
+                            .update(notificationEvents)
+                            .set({
+                              status: 'FAILED',
+                              error: emailError instanceof Error ? emailError.message : 'Unknown email error',
+                            })
+                            .where(eq(notificationEvents.id, emailEvent.id));
+                        }
                       }
                     }
                   }
@@ -308,7 +440,7 @@ export class MonitoringWorker {
           executionError = executionError
             ? `${executionError}; ${city}: ${err?.message || 'Erreur provider'}`
             : `${city}: ${err?.message || 'Erreur provider'}`;
-          throw err;
+          failedCities.push(city);
         }
       }
     } catch (err: any) {
@@ -317,42 +449,92 @@ export class MonitoringWorker {
     } finally {
       this.isRunning = false;
       const durationMs = Date.now() - startTime;
+      const finalStatus = executionError && failedCities.length === 0
+        ? 'FAILED'
+        : (failedCities.length === 0 ? 'SUCCESS' : (totalOffersFound > 0 ? 'PARTIAL' : 'FAILED'));
 
       // Log the execution
       try {
         await db.insert(monitoringLogs).values({
           city: targetCity || 'Toutes (surveillance groupée)',
-          status: executionError ? 'FAILED' : 'SUCCESS',
+          status: finalStatus,
           offersFound: totalOffersFound,
           newOffers: totalNewOffers,
           matchesFound: totalMatchesFound,
-          notificationsSent: totalNotificationsSent,
-          durationMs,
-          error: executionError,
-        });
+        notificationsSent: totalNotificationsSent,
+        durationMs,
+        error: sourceUnavailable
+          ? `sourceUnavailable=true; ${executionError || 'Source CROUS indisponible'}`
+          : executionError,
+      });
       } catch (logErr) {
         console.error('Failed to write monitoring log:', logErr);
       }
 
-      return {
+      this.lastRun = {
+        startedAt: new Date(startTime).toISOString(),
+        completedAt: new Date().toISOString(),
+        status: finalStatus,
+        durationMs,
         offersFound: totalOffersFound,
         newOffers: totalNewOffers,
         matchesFound: totalMatchesFound,
         notificationsSent: totalNotificationsSent,
+        failedCities,
+        sourceUnavailable,
+        error: sourceUnavailable
+          ? `sourceUnavailable=true; ${executionError || 'Source CROUS indisponible'}`
+          : executionError,
+      };
+      console.log(`Monitoring cycle finished with ${finalStatus} in ${durationMs}ms`, {
+        offersFound: totalOffersFound,
+        newOffers: totalNewOffers,
+        matchesFound: totalMatchesFound,
+        notificationsSent: totalNotificationsSent,
+        failedCities,
+        sourceUnavailable,
+      });
+
+      return {
+        status: finalStatus,
+        failedCities,
+        offersFound: totalOffersFound,
+        newOffers: totalNewOffers,
+        matchesFound: totalMatchesFound,
+        notificationsSent: totalNotificationsSent,
+        sourceUnavailable,
         durationMs,
       };
     }
   }
 
-  public static startScheduler(intervalMs = 120000) {
-    // Run an initial monitoring cycle 5 seconds after startup
-    setTimeout(() => {
-      MonitoringWorker.runCycle().catch(console.error);
-    }, 5000);
+  private static monitoringEnabledByEnv() {
+    return process.env.MONITORING_ENABLED === 'true';
+  }
 
-    // Schedule regular background interval (every 2 minutes in dev/preview)
-    setInterval(() => {
+  public static startScheduler(intervalMs = Number(process.env.MONITORING_INTERVAL_MS || 15 * 60 * 1000)) {
+    if (!this.monitoringEnabledByEnv()) {
+      console.log('Monitoring scheduler disabled. Set MONITORING_ENABLED=true to enable automatic CROUS monitoring.');
+      return;
+    }
+    if (this.schedulerTimer) {
+      return;
+    }
+
+    // Schedule background interval only when explicitly enabled.
+    this.schedulerTimer = setInterval(() => {
       MonitoringWorker.runCycle().catch(console.error);
     }, intervalMs);
+  }
+
+  public static stopScheduler() {
+    if (this.initialTimer) {
+      clearTimeout(this.initialTimer);
+      this.initialTimer = null;
+    }
+    if (this.schedulerTimer) {
+      clearInterval(this.schedulerTimer);
+      this.schedulerTimer = null;
+    }
   }
 }

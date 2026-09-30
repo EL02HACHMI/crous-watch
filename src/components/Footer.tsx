@@ -1,4 +1,5 @@
 import React from 'react';
+import { brand } from '../lib/brand.ts';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, ExternalLink, AlertCircle, Heart } from 'lucide-react';
 
@@ -15,7 +16,7 @@ export const Footer: React.FC = () => {
                 Mentions légales & Indépendance du service :
               </span>
               <p>
-                <strong>CROUS Watch</strong> est un service tiers et totalement indépendant destiné à aider
+                <strong>{brand.name}</strong> est un service tiers et totalement indépendant destiné à aider
                 les étudiants à surveiller les disponibilités de logements universitaires. Nous ne sommes ni
                 affiliés, ni mandatés par le Centre National des Œuvres Universitaires et Scolaires (CNOUS) ou
                 les CROUS régionaux.
@@ -45,12 +46,11 @@ export const Footer: React.FC = () => {
                 C
               </div>
               <span className="text-xl font-bold text-white">
-                CROUS<span className="text-blue-500">Watch</span>
+                {brand.name}
               </span>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              L'outil d'alerte instantanée des logements étudiants en résidence Crous pour ne plus jamais
-              passer à côté d'une chambre ou d'un studio libéré.
+              L'outil d'alerte des logements CROUS pour ne plus passer à côté d'une chambre ou d'un studio libéré.
             </p>
           </div>
 
@@ -61,28 +61,28 @@ export const Footer: React.FC = () => {
             </h4>
             <ul className="space-y-2 text-xs">
               <li>
-                <Link to="/logement-crous/amiens" className="hover:text-blue-400 transition">
+                <Link to="/crous/amiens" className="hover:text-blue-400 transition">
                   Logement CROUS Amiens (80000)
                 </Link>
               </li>
               <li>
-                <Link to="/logement-crous/lille" className="hover:text-blue-400 transition">
+                <Link to="/crous/lille" className="hover:text-blue-400 transition">
                   Logement CROUS Lille (59000)
                 </Link>
               </li>
               <li>
-                <Link to="/logement-crous/paris" className="hover:text-blue-400 transition">
+                <Link to="/crous/paris" className="hover:text-blue-400 transition">
                   Logement CROUS Paris & Île-de-France
                 </Link>
               </li>
               <li>
-                <Link to="/logement-crous/lyon" className="hover:text-blue-400 transition">
+                <Link to="/crous/lyon" className="hover:text-blue-400 transition">
                   Logement CROUS Lyon (69000)
                 </Link>
               </li>
               <li>
-                <Link to="/offers" className="text-blue-400 hover:text-blue-300 font-medium">
-                  → Voir toutes les villes
+                <Link to="/crous" className="text-blue-400 hover:text-blue-300 font-medium">
+                  Voir les logements CROUS
                 </Link>
               </li>
             </ul>
@@ -120,9 +120,24 @@ export const Footer: React.FC = () => {
           {/* Liens officiels & SEO */}
           <div>
             <h4 className="text-sm font-semibold text-white uppercase tracking-wider mb-3">
-              Indexation & Portails
+              Service
             </h4>
             <ul className="space-y-2 text-xs">
+              <li>
+                <Link to="/crous" className="hover:text-blue-400 transition">
+                  Logements CROUS
+                </Link>
+              </li>
+              <li>
+                <Link to="/alerts" className="hover:text-blue-400 transition">
+                  Mes alertes
+                </Link>
+              </li>
+              <li>
+                <Link to="/favorites" className="hover:text-blue-400 transition">
+                  Favoris
+                </Link>
+              </li>
               <li>
                 <a
                   href="https://trouverunlogement.lescrous.fr"
@@ -130,30 +145,15 @@ export const Footer: React.FC = () => {
                   rel="noopener noreferrer"
                   className="hover:text-blue-400 flex items-center gap-1"
                 >
-                  TrouverUnLogement Crous <ExternalLink className="w-3 h-3" />
+                  Site officiel CROUS <ExternalLink className="w-3 h-3" />
                 </a>
-              </li>
-              <li>
-                <Link to="/guides/google-search-console" className="hover:text-blue-400 transition">
-                  Guide Google Search Console
-                </Link>
-              </li>
-              <li>
-                <a href="/sitemap.xml" target="_blank" className="hover:text-blue-400 transition">
-                  Sitemap XML (Index)
-                </a>
-              </li>
-              <li>
-                <Link to="/admin/seo" className="hover:text-blue-400 text-slate-400 transition">
-                  Audit SEO Technique
-                </Link>
               </li>
             </ul>
           </div>
         </div>
 
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
-          <p>© {new Date().getFullYear()} CROUS Watch. Fait avec rigueur pour simplifier la vie des étudiants.</p>
+          <p>© {new Date().getFullYear()} {brand.name}. Fait avec rigueur pour simplifier la recherche de logement.</p>
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-1">
               <ShieldCheck className="w-4 h-4 text-emerald-400" /> Données chiffrées & respect de la vie privée

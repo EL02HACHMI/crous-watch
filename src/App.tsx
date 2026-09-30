@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BrowserRouter, Routes, Route, Link, useLocation, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
 import { Navbar } from './components/Navbar.tsx';
 import { Footer } from './components/Footer.tsx';
@@ -21,8 +21,21 @@ import { ProgrammaticSeoPage } from './pages/ProgrammaticSeoPage.tsx';
 import { ResidenceDetailPage } from './pages/ResidenceDetailPage.tsx';
 import { AdminSeoPage } from './pages/AdminSeoPage.tsx';
 import { GscGuidePage } from './pages/GscGuidePage.tsx';
+import { HowItWorksPage } from './pages/HowItWorksPage.tsx';
+import { SourcesPage } from './pages/SourcesPage.tsx';
 
 import { Home, Search, Bell, Heart, User } from 'lucide-react';
+
+function RedirectWithSearch({ to }: { to: string }) {
+  const location = useLocation();
+  return <Navigate to={`${to}${location.search}`} replace />;
+}
+
+function LegacySeoRedirect() {
+  const location = useLocation();
+  const destination = location.pathname.replace(/^\/logement-crous/, '/crous');
+  return <Navigate to={`${destination}${location.search}`} replace />;
+}
 
 function MobileBottomNav({
   onOpenAuth,
@@ -34,7 +47,8 @@ function MobileBottomNav({
 
   const tabs = [
     { name: 'Accueil', path: '/', icon: Home },
-    { name: 'Logements', path: '/offers', icon: Search },
+    { name: 'CROUS', path: '/crous', icon: Search },
+    { name: 'Fonctionnement', path: '/comment-ca-marche', icon: Home },
     { name: 'Alertes', path: user ? '/alerts' : '#login', icon: Bell, requiresAuth: true },
     { name: 'Favoris', path: user ? '/favorites' : '#login', icon: Heart, requiresAuth: true },
     { name: 'Profil', path: user ? '/dashboard' : '#login', icon: User, requiresAuth: true },
@@ -126,6 +140,14 @@ function MainApp() {
           />
           <Route
             path="/offers"
+            element={<RedirectWithSearch to="/crous" />}
+          />
+          <Route
+            path="/logements"
+            element={<RedirectWithSearch to="/crous" />}
+          />
+          <Route
+            path="/crous"
             element={
               <OffersPage
                 onOpenOfferDetails={(offer) => setSelectedOffer(offer)}
@@ -133,6 +155,35 @@ function MainApp() {
               />
             }
           />
+          <Route
+            path="/crous/:city"
+            element={
+              <ProgrammaticSeoPage
+                onOpenNewAlert={(init) => openNewAlert(init)}
+                onOpenOfferDetails={(offer) => setSelectedOffer(offer)}
+              />
+            }
+          />
+          <Route
+            path="/crous/:city/:type"
+            element={
+              <ProgrammaticSeoPage
+                onOpenNewAlert={(init) => openNewAlert(init)}
+                onOpenOfferDetails={(offer) => setSelectedOffer(offer)}
+              />
+            }
+          />
+          <Route
+            path="/crous/:city/:type/:modifier"
+            element={
+              <ProgrammaticSeoPage
+                onOpenNewAlert={(init) => openNewAlert(init)}
+                onOpenOfferDetails={(offer) => setSelectedOffer(offer)}
+              />
+            }
+          />
+          <Route path="/comment-ca-marche" element={<HowItWorksPage />} />
+          <Route path="/sources" element={<SourcesPage />} />
           <Route
             path="/dashboard"
             element={
@@ -171,33 +222,9 @@ function MainApp() {
           />
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/admin/seo" element={<AdminSeoPage />} />
-          <Route
-            path="/logement-crous/:city"
-            element={
-              <ProgrammaticSeoPage
-                onOpenNewAlert={(init) => openNewAlert(init)}
-                onOpenOfferDetails={(offer) => setSelectedOffer(offer)}
-              />
-            }
-          />
-          <Route
-            path="/logement-crous/:city/:type"
-            element={
-              <ProgrammaticSeoPage
-                onOpenNewAlert={(init) => openNewAlert(init)}
-                onOpenOfferDetails={(offer) => setSelectedOffer(offer)}
-              />
-            }
-          />
-          <Route
-            path="/logement-crous/:city/:type/:modifier"
-            element={
-              <ProgrammaticSeoPage
-                onOpenNewAlert={(init) => openNewAlert(init)}
-                onOpenOfferDetails={(offer) => setSelectedOffer(offer)}
-              />
-            }
-          />
+          <Route path="/logement-crous/:city" element={<LegacySeoRedirect />} />
+          <Route path="/logement-crous/:city/:type" element={<LegacySeoRedirect />} />
+          <Route path="/logement-crous/:city/:type/:modifier" element={<LegacySeoRedirect />} />
           <Route
             path="/residences/:city/:slug"
             element={

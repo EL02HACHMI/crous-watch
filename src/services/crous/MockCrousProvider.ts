@@ -1,7 +1,11 @@
-import { CrousProvider, NormalizedHousingOffer, SearchCriteria } from './types.ts';
+import { CrousProvider, NormalizedHousingOffer, ProviderStatus, SearchCriteria } from './types.ts';
 
 export class MockCrousProvider implements CrousProvider {
+  public id = 'development_mock';
   public name = 'MockCrousProvider';
+  private lastRunAt?: string;
+  private lastSuccessAt?: string;
+  private lastOffersFound = 0;
 
   private mockDatabase: NormalizedHousingOffer[] = [
     // Amiens
@@ -294,6 +298,7 @@ export class MockCrousProvider implements CrousProvider {
   ];
 
   public async search(criteria: SearchCriteria): Promise<NormalizedHousingOffer[]> {
+    this.lastRunAt = new Date().toISOString();
     const cityNorm = criteria.city.toLowerCase().trim();
 
     let results = this.mockDatabase.filter((item) => {
@@ -324,40 +329,19 @@ export class MockCrousProvider implements CrousProvider {
       return true;
     });
 
-    // If no direct city match and searching for a known French city, provide a dynamically synthesized offer
-    if (results.length === 0 && cityNorm) {
-      const capitalizedCity = criteria.city.charAt(0).toUpperCase() + criteria.city.slice(1);
-      results = [
-        {
-          externalId: `crous-${cityNorm}-auto`,
-          source: 'crous',
-          sourceId: `crous-${cityNorm}-auto`,
-          sourceUrl: `https://trouverunlogement.lescrous.fr/tools/47/search?locationName=${encodeURIComponent(capitalizedCity)}`,
-          name: `Studio Résidence Universitaire Centrale - ${capitalizedCity}`,
-          residenceName: `Résidence Universitaire ${capitalizedCity}`,
-          address: `Centre Universitaire, ${capitalizedCity}`,
-          city: capitalizedCity,
-          postalCode: '00000',
-          price: 360,
-          minPrice: 360,
-          maxPrice: 360,
-          surface: 16,
-          minSurface: 16,
-          maxSurface: 16,
-          accommodationType: 'studio',
-          cohabitationType: 'individuel',
-          accessibility: false,
-          amenities: ['Kitchenette', 'Douche privative', 'Wifi Crous', 'Laverie'],
-          images: ['https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80'],
-          officialUrl: `https://trouverunlogement.lescrous.fr/tools/47/search?locationName=${encodeURIComponent(capitalizedCity)}`,
-          available: true,
-          fetchedAt: new Date().toISOString(),
-          firstSeenAt: new Date().toISOString(),
-          lastSeenAt: new Date().toISOString(),
-        }
-      ];
-    }
-
+    this.lastOffersFound = results.length;
+    this.lastSuccessAt = new Date().toISOString();
     return results;
+  }
+
+  public async getStatus(): Promise<ProviderStatus> {
+    return {
+      id: this.id,
+      name: 'Données de développement (mock)',
+      status: 'ACTIVE',
+      lastRunAt: this.lastRunAt,
+      lastSuccessAt: this.lastSuccessAt,
+      offersFound: this.lastOffersFound,
+    };
   }
 }

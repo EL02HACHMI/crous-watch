@@ -29,9 +29,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onOpenAuth,
   refreshKey = 0,
 }) => {
-  const { user, token } = useAuth();
+  const { user, token, dbUser } = useAuth();
   const [alertsList, setAlertsList] = useState<any[]>([]);
-  const [recentOffers, setRecentOffers] = useState<HousingOfferItem[]>([]);
   const [matchedOffers, setMatchedOffers] = useState<(HousingOfferItem & { matchedAlertName?: string })[]>([]);
   const [monitoringStatus, setMonitoringStatus] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -43,10 +42,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const [alertsRes, offersRes, statusRes] = await Promise.all([
+      const [alertsRes, statusRes] = await Promise.all([
         fetch('/api/alerts', { headers: { Authorization: `Bearer ${token}` } }),
-        fetch('/api/offers?available=true', { headers: { Authorization: `Bearer ${token}` } }),
-        fetch('/api/monitoring/status', { headers: { Authorization: `Bearer ${token}` } }),
+        fetch('/api/monitoring/user-status', { headers: { Authorization: `Bearer ${token}` } }),
       ]);
 
       if (alertsRes.ok) {
@@ -70,10 +68,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         });
         setMatchedOffers([...uniqueMatches.values()]);
       }
-      if (offersRes.ok) {
-        const oData = await offersRes.json();
-        setRecentOffers(oData.slice(0, 6));
-      }
       if (statusRes.ok) {
         const sData = await statusRes.json();
         setMonitoringStatus(sData);
@@ -91,6 +85,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   }, [token, refreshKey]);
 
   const handleManualScan = async () => {
+    if (dbUser?.role !== 'admin') return;
     setTriggering(true);
     try {
       const response = await fetch('/api/monitoring/trigger', {
@@ -139,20 +134,22 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             Bonjour, {user.displayName || user.email?.split('@')[0]} 👋
           </h1>
           <p className="text-xs text-slate-500">
-            Bienvenue sur votre espace de veille CROUS Watch. Vos alertes sont actives en arrière-plan.
+            Bienvenue sur votre espace de veille CROUS. Vos alertes sont actives en arrière-plan.
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
-          <button
-            onClick={handleManualScan}
-            disabled={triggering}
-            className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
-            title="Lancer une vérification manuelle immédiate"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${triggering ? 'animate-spin text-blue-600' : ''}`} />
-            {triggering ? 'Vérification...' : 'Vérifier maintenant'}
-          </button>
+          {dbUser?.role === 'admin' && (
+            <button
+              onClick={handleManualScan}
+              disabled={triggering}
+              className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
+              title="Lancer une vérification manuelle immédiate"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${triggering ? 'animate-spin text-blue-600' : ''}`} />
+              {triggering ? 'Vérification...' : 'Vérifier maintenant'}
+            </button>
+          )}
 
           <button
             onClick={onOpenNewAlert}
@@ -189,10 +186,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               Logements surveillés
             </span>
             <span className="text-2xl font-black text-slate-900 mt-1 block">
-              {monitoringStatus?.totalOffers || recentOffers.length}
+              {matchedOffers.length}
             </span>
             <span className="text-[11px] text-slate-500 mt-0.5 block">
-              Amiens, Lille, Paris & métropoles
+              Correspondances enregistrées pour vos alertes
             </span>
           </div>
           <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -206,15 +203,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               Dernière synchronisation
             </span>
             <span className="text-sm font-bold text-slate-800 mt-1 block">
-              {monitoringStatus?.lastCheckedAt
-                ? new Date(monitoringStatus.lastCheckedAt).toLocaleTimeString('fr-FR', {
+              {monitoringStatus?.lastCheck
+                ? new Date(monitoringStatus.lastCheck).toLocaleTimeString('fr-FR', {
                   hour: '2-digit',
                   minute: '2-digit',
                 })
-                : 'À l’instant'}
+                : 'Non disponible'}
             </span>
-            <span className="text-[11px] text-emerald-600 font-medium mt-0.5 block">
-              ✓ Serveur CROUS connecté
+            <span className={`text-[11px] font-medium mt-0.5 block ${monitoringStatus?.status === 'healthy' ? 'text-emerald-600' : 'text-amber-600'}`}>
+              {monitoringStatus?.provider
+                ? `${monitoringStatus.provider.name} · ${monitoringStatus.provider.status}`
+                : 'Statut source indisponible'}
             </span>
           </div>
           <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -246,14 +245,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             <Bell className="w-10 h-10 text-slate-300 mx-auto" />
             <h3 className="font-bold text-slate-800 text-sm">Vous n'avez encore aucune alerte active</h3>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
-              Créez une alerte pour qu'on vous prévienne instantanément lorsqu'une chambre ou un studio Crous
+              Créez une alerte pour qu'on vous prévienne lorsqu'une chambre ou un studio CROUS
               se libère à Amiens, Lille ou dans votre ville d'études.
             </p>
             <button
               onClick={onOpenNewAlert}
               className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shadow-sm"
             >
-              + Créer ma première alerte
+              + Créer ma première alerte CROUS
             </button>
           </div>
         ) : (
@@ -293,7 +292,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     correspondante(s)
                   </span>
                   <Link
-                    to={`/offers?city=${encodeURIComponent(alert.city)}&maxPrice=${alert.maxPrice}&minSurface=${alert.minSurface}`}
+                    to={`/crous?city=${encodeURIComponent(alert.city)}&maxPrice=${alert.maxPrice}&minSurface=${alert.minSurface}`}
                     className="font-bold text-blue-600 hover:underline"
                   >
                     Voir →
@@ -316,7 +315,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               Logements compatibles enregistrés dans PostgreSQL pour votre compte
             </p>
           </div>
-          <Link to="/offers" className="text-xs font-bold text-blue-600 hover:underline">
+          <Link to="/crous" className="text-xs font-bold text-blue-600 hover:underline">
             Voir tous les logements ({matchedOffers.length}) →
           </Link>
         </div>

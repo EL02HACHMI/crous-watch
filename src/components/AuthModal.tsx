@@ -104,7 +104,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <LogIn className="w-6 h-6" />
           </div>
           <h2 className="text-xl font-black text-slate-900">
-            {mode === 'login' && 'Connexion à CROUS Watch'}
+            {mode === 'login' && 'Connexion à Veilleo'}
             {mode === 'register' && 'Créer votre compte étudiant'}
             {mode === 'forgot' && 'Mot de passe oublié'}
           </h2>

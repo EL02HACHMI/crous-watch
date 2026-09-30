@@ -107,10 +107,10 @@ export const ProgrammaticSeoPage: React.FC<ProgrammaticSeoPageProps> = ({
           La ville ou la catégorie demandée n'est pas répertoriée dans notre annuaire CROUS.
         </p>
         <Link
-          to="/offers"
+          to="/crous"
           className="inline-block px-5 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-xs"
         >
-          Retour aux logements
+          Retour aux logements CROUS
         </Link>
       </div>
     );
@@ -356,7 +356,7 @@ export const ProgrammaticSeoPage: React.FC<ProgrammaticSeoPageProps> = ({
 
           <div className="space-y-2">
             <h3 className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-amber-500" /> Conseil Logement CROUS Watch
+              <Sparkles className="w-4 h-4 text-amber-500" /> Conseil Logement Veilleo
             </h3>
             <p className="text-xs text-slate-600 leading-relaxed bg-white p-3.5 rounded-2xl border border-slate-200">
               {city.localTip}

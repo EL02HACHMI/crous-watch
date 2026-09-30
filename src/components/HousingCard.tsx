@@ -14,6 +14,7 @@ import {
 
 export interface HousingOfferItem {
   id: number;
+  source?: string;
   externalId: string;
   name: string;
   residenceName: string;
@@ -30,6 +31,8 @@ export interface HousingOfferItem {
   amenities: string[];
   images: string[];
   officialUrl: string;
+  originalUrl?: string;
+  sourceListingId?: string;
   available: boolean;
   isFavorite?: boolean;
   lastCheckedAt?: string;
@@ -53,6 +56,7 @@ export const HousingCard: React.FC<HousingCardProps> = ({
     offer.images && offer.images.length > 0
       ? offer.images[0]
       : 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=80';
+  const sourceUrl = offer.originalUrl || offer.officialUrl;
 
   const typeLabels: Record<string, string> = {
     chambre: 'Chambre',
@@ -103,11 +107,10 @@ export const HousingCard: React.FC<HousingCardProps> = ({
               e.stopPropagation();
               onToggleFavorite(offer.id);
             }}
-            className={`absolute top-3 right-3 p-2 rounded-full backdrop-blur-md transition shadow-sm z-10 ${
-              offer.isFavorite
+            className={`absolute top-3 right-3 p-2 rounded-full backdrop-blur-md transition shadow-sm z-10 ${offer.isFavorite
                 ? 'bg-rose-50 text-rose-600'
                 : 'bg-white/80 text-slate-700 hover:bg-white hover:text-rose-600'
-            }`}
+              }`}
             title={offer.isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
           >
             <Heart className={`w-4 h-4 ${offer.isFavorite ? 'fill-rose-600' : ''}`} />
@@ -153,6 +156,7 @@ export const HousingCard: React.FC<HousingCardProps> = ({
                 {offer.city} ({offer.postalCode})
               </span>
             </p>
+            <p className="text-[11px] text-slate-400 mt-1">Source officielle : CROUS</p>
           </div>
 
           {/* Type & cohabitation attributes */}
@@ -190,13 +194,13 @@ export const HousingCard: React.FC<HousingCardProps> = ({
             </button>
 
             <a
-              href={offer.officialUrl}
+              href={sourceUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="flex-1 py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition text-center flex items-center justify-center gap-1.5 shadow-sm"
-              title="Accéder au portail officiel des Crous"
+              title="Voir ce logement sur le site officiel du CROUS"
             >
-              Voir sur Crous <ExternalLink className="w-3.5 h-3.5" />
+              Voir sur le CROUS <ExternalLink className="w-3.5 h-3.5" />
             </a>
           </div>
 
@@ -205,7 +209,7 @@ export const HousingCard: React.FC<HousingCardProps> = ({
               onClick={() => onCreateSimilarAlert(offer)}
               className="w-full text-center text-[11px] text-blue-600 hover:text-blue-800 font-medium py-1"
             >
-              + Créer une alerte sur cette résidence ({offer.city})
+              + Créer une alerte CROUS sur cette résidence ({offer.city})
             </button>
           )}
         </div>

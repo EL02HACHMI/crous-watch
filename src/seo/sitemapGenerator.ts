@@ -21,7 +21,7 @@ export class SitemapGenerator {
     const cleanBase = baseUrl.replace(/\/$/, '');
 
     return CITIES_TAXONOMY.map((city) => ({
-      loc: `${cleanBase}/logement-crous/${city.slug}`,
+      loc: `${cleanBase}/crous/${city.slug}`,
       lastmod,
       changefreq: 'daily',
       priority: 0.9,
@@ -41,7 +41,7 @@ export class SitemapGenerator {
         const evalResult = QualityGate.evaluate({ citySlug: city.slug, typeSlug: type.slug });
         if (evalResult.shouldIndex) {
           entries.push({
-            loc: `${cleanBase}/logement-crous/${city.slug}/${type.slug}`,
+            loc: `${cleanBase}/crous/${city.slug}/${type.slug}`,
             lastmod,
             changefreq: 'daily',
             priority: 0.8,
@@ -61,12 +61,12 @@ export class SitemapGenerator {
     const entries: SitemapUrlEntry[] = [];
 
     for (const city of CITIES_TAXONOMY) {
-      // Direct price intents (e.g. /logement-crous/amiens/moins-de-450-euros)
+      // Direct price intents (e.g. /crous/amiens/moins-de-450-euros)
       for (const price of PRICE_INTENTS) {
         const evalResult = QualityGate.evaluate({ citySlug: city.slug, typeSlug: price.slug });
         if (evalResult.shouldIndex) {
           entries.push({
-            loc: `${cleanBase}/logement-crous/${city.slug}/${price.slug}`,
+            loc: `${cleanBase}/crous/${city.slug}/${price.slug}`,
             lastmod,
             changefreq: 'daily',
             priority: 0.7,
@@ -74,7 +74,7 @@ export class SitemapGenerator {
         }
       }
 
-      // Studio/Chambre + modifier (e.g. /logement-crous/lille/studio/pas-cher)
+      // Studio/Chambre + modifier (e.g. /crous/lille/studio/pas-cher)
       for (const type of HOUSING_TYPES.slice(0, 2)) {
         for (const mod of INTENT_MODIFIERS.slice(0, 2)) {
           const evalResult = QualityGate.evaluate({
@@ -84,7 +84,7 @@ export class SitemapGenerator {
           });
           if (evalResult.shouldIndex) {
             entries.push({
-              loc: `${cleanBase}/logement-crous/${city.slug}/${type.slug}/${mod.slug}`,
+              loc: `${cleanBase}/crous/${city.slug}/${type.slug}/${mod.slug}`,
               lastmod,
               changefreq: 'weekly',
               priority: 0.6,
@@ -194,7 +194,7 @@ ${sitemaps}
    */
   public static generateRobotsTxt(baseUrl: string): string {
     const cleanBase = baseUrl.replace(/\/$/, '');
-    return `# CROUS Watch Robots.txt
+    return `# Veilleo Robots.txt
 User-agent: *
 Allow: /
 Disallow: /dashboard

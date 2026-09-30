@@ -72,7 +72,7 @@ export const ResidenceDetailPage: React.FC<ResidenceDetailPageProps> = ({
     return (
       <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
         <h1 className="text-2xl font-black text-slate-900">Résidence introuvable</h1>
-        <Link to="/offers" className="text-xs font-bold text-blue-600 hover:underline">
+        <Link to="/crous" className="text-xs font-bold text-blue-600 hover:underline">
           ← Retourner au catalogue des résidences
         </Link>
       </div>
@@ -93,7 +93,7 @@ export const ResidenceDetailPage: React.FC<ResidenceDetailPageProps> = ({
       <nav className="flex items-center gap-2 text-xs text-slate-500">
         <Link to="/" className="hover:text-blue-600">Accueil</Link>
         <span>/</span>
-        <Link to={`/logement-crous/${city.slug}`} className="hover:text-blue-600">{city.name}</Link>
+        <Link to={`/crous/${city.slug}`} className="hover:text-blue-600">{city.name}</Link>
         <span>/</span>
         <span className="font-semibold text-slate-800">{residence.name}</span>
       </nav>

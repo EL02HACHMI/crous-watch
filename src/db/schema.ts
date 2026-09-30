@@ -1,4 +1,4 @@
-import { boolean, integer, jsonb, pgTable, serial, text, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, integer, jsonb, numeric, pgTable, serial, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 
 // Users table matching Firebase Auth UID
@@ -23,12 +23,12 @@ export const housingOffers = pgTable('housing_offers', {
   postalCode: text('postal_code').notNull(),
   latitude: text('latitude'),
   longitude: text('longitude'),
-  price: integer('price').notNull(), // Monthly rent in €
-  minPrice: integer('min_price'),
-  maxPrice: integer('max_price'),
-  surface: integer('surface').notNull(), // in m²
-  minSurface: integer('min_surface'),
-  maxSurface: integer('max_surface'),
+  price: numeric('price', { precision: 10, scale: 2, mode: 'number' }).notNull(), // Monthly rent in €
+  minPrice: numeric('min_price', { precision: 10, scale: 2, mode: 'number' }),
+  maxPrice: numeric('max_price', { precision: 10, scale: 2, mode: 'number' }),
+  surface: numeric('surface', { precision: 8, scale: 2, mode: 'number' }).notNull(), // in m²
+  minSurface: numeric('min_surface', { precision: 8, scale: 2, mode: 'number' }),
+  maxSurface: numeric('max_surface', { precision: 8, scale: 2, mode: 'number' }),
   accommodationType: text('accommodation_type').notNull(), // 'chambre', 'studio', 't1', 't2', 'colocation'
   cohabitationType: text('cohabitation_type').notNull(), // 'individuel', 'couple', 'colocation'
   accessibility: boolean('accessibility').default(false).notNull(), // PMR adapted
@@ -47,8 +47,8 @@ export const housingOffers = pgTable('housing_offers', {
 export const offerHistory = pgTable('offer_history', {
   id: serial('id').primaryKey(),
   offerId: integer('offer_id').references(() => housingOffers.id).notNull(),
-  price: integer('price').notNull(),
-  surface: integer('surface').notNull(),
+  price: numeric('price', { precision: 10, scale: 2, mode: 'number' }).notNull(),
+  surface: numeric('surface', { precision: 8, scale: 2, mode: 'number' }).notNull(),
   available: boolean('available').notNull(),
   observedAt: timestamp('observed_at').defaultNow().notNull(),
 });
@@ -58,9 +58,12 @@ export const offerEvents = pgTable('offer_events', {
   id: serial('id').primaryKey(),
   offerId: integer('offer_id').references(() => housingOffers.id).notNull(),
   eventType: text('event_type').notNull(), // 'NEW_OFFER' | 'BECAME_AVAILABLE' | 'PRICE_CHANGED' | 'SURFACE_CHANGED' | 'NO_LONGER_AVAILABLE'
+  eventKey: text('event_key').default('legacy').notNull(),
   details: text('details').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  offerEventUnique: uniqueIndex('offer_events_offer_event_key_unique').on(table.offerId, table.eventType, table.eventKey),
+}));
 
 // User Alert criteria
 export const alerts = pgTable('alerts', {
@@ -92,7 +95,9 @@ export const alertMatches = pgTable('alert_matches', {
   offerId: integer('offer_id').references(() => housingOffers.id).notNull(),
   reasons: jsonb('reasons').$type<string[]>().default([]).notNull(),
   matchedAt: timestamp('matched_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  alertOfferUnique: uniqueIndex('alert_matches_alert_offer_unique').on(table.alertId, table.offerId),
+}));
 
 // Favorites saved by users
 export const favorites = pgTable('favorites', {
@@ -100,7 +105,9 @@ export const favorites = pgTable('favorites', {
   userId: text('user_id').notNull(), // Firebase UID
   offerId: integer('offer_id').references(() => housingOffers.id).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  userOfferUnique: uniqueIndex('favorites_user_offer_unique').on(table.userId, table.offerId),
+}));
 
 // In-app notifications
 export const notifications = pgTable('notifications', {
@@ -122,9 +129,21 @@ export const notificationEvents = pgTable('notification_events', {
   alertId: integer('alert_id').references(() => alerts.id).notNull(),
   offerId: integer('offer_id').references(() => housingOffers.id).notNull(),
   eventType: text('event_type').notNull(),
+  eventKey: text('event_key').default('legacy').notNull(),
   channel: text('channel').notNull(), // 'in_app' | 'email' | 'push'
+  status: text('status').default('SENT').notNull(), // 'PENDING' | 'SENT' | 'FAILED'
+  error: text('error'),
   sentAt: timestamp('sent_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  notificationUnique: uniqueIndex('notification_events_delivery_unique').on(
+    table.userId,
+    table.alertId,
+    table.offerId,
+    table.eventType,
+    table.channel,
+    table.eventKey,
+  ),
+}));
 
 // Monitoring execution logs
 export const monitoringLogs = pgTable('monitoring_logs', {

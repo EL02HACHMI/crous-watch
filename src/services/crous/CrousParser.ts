@@ -44,7 +44,10 @@ export class CrousParser {
         const residence = item.residence || {};
         const address = residence.address || item.address || '';
         const cityMatch = address.match(/\b\d{5}\s+(.+?)\s*$/);
-        const city = cityMatch?.[1]?.trim() || residence.entity?.name || item.city || cityQuery;
+        const city = (cityMatch?.[1]?.trim() || residence.entity?.name || item.city || cityQuery)
+          .replace(/\s+cedex.*$/i, '')
+          .trim();
+        const postalCodeFromAddress = address.match(/\b(\d{5})\b/)?.[1];
         const rent = item.occupationModes?.[0]?.rent;
         const minPrice = rent?.min ? rent.min / 100 : item.price || item.minPrice || item.loyer || 350;
         const maxPrice = rent?.max ? rent.max / 100 : minPrice;
@@ -60,7 +63,7 @@ export class CrousParser {
         const residenceName = CrousNormalizer.cleanResidenceName(
           residence.label || item.residenceName || item.title || item.name || 'Résidence Crous'
         );
-        const postalCode = CrousNormalizer.normalizePostalCode(city, item.postalCode || item.zipCode);
+        const postalCode = CrousNormalizer.normalizePostalCode(city, item.postalCode || item.zipCode || postalCodeFromAddress);
         const accommodationType = accommodationLabel.toLowerCase().includes('chambre') ? 'chambre' :
           accommodationLabel.toLowerCase().includes('coloc') ? 'colocation' :
             accommodationLabel.toLowerCase().includes('t2') ? 't2' :
@@ -72,12 +75,14 @@ export class CrousParser {
           ? item.amenities
           : item.equipments?.map((equipment: any) => equipment.label || equipment) || [];
 
-        const officialUrl = item.url || `https://trouverunlogement.lescrous.fr/tools/47/accommodations/${id}`;
+        const officialUrl = item.url || item.link || item.href || `https://trouverunlogement.lescrous.fr/tools/47/accommodations/${id}`;
 
         items.push({
           source: 'crous_trouverunlogement',
           sourceId: String(id),
+          sourceListingId: String(id),
           sourceUrl: officialUrl,
+          originalUrl: officialUrl,
           externalId: `crous-${id}`,
           name: item.name || `${residenceName} - ${areaMin} m²`,
           residenceName,

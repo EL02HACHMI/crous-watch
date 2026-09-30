@@ -11,7 +11,7 @@ export const GscGuidePage: React.FC = () => {
           <Search className="w-3.5 h-3.5" /> Guide Technique & Référencement
         </div>
         <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-          Guide d'Indexation Google Search Console pour CROUS Watch
+          Guide d'Indexation Google Search Console pour Veilleo
         </h1>
         <p className="text-sm text-slate-500 max-w-xl mx-auto">
           Protocoles pas à pas pour valider la propriété, soumettre les sitemaps et auditer les performances organiques.

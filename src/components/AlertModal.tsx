@@ -56,7 +56,7 @@ export const AlertModal: React.FC<AlertModalProps> = ({
   const [accessibility, setAccessibility] = useState<boolean>(initialValues?.accessibility || false);
   const [keywords, setKeywords] = useState((initialValues?.keywords || []).join(', '));
   const [notificationEmail, setNotificationEmail] = useState<boolean>(initialValues?.notificationEmail !== false);
-  const [notificationPush, setNotificationPush] = useState<boolean>(initialValues?.notificationPush !== false);
+  const [notificationPush] = useState<boolean>(false);
   const [frequency, setFrequency] = useState<'standard' | 'premium'>('standard');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +74,6 @@ export const AlertModal: React.FC<AlertModalProps> = ({
     setAccessibility(initialValues?.accessibility || false);
     setKeywords((initialValues?.keywords || []).join(', '));
     setNotificationEmail(initialValues?.notificationEmail !== false);
-    setNotificationPush(initialValues?.notificationPush !== false);
     setError(null);
     setSuccessMsg(null);
   }, [initialValues, isOpen]);
@@ -124,7 +123,7 @@ export const AlertModal: React.FC<AlertModalProps> = ({
           accessibility,
           keywords: keywords.split(',').map((keyword) => keyword.trim()).filter(Boolean),
           notificationEmail,
-          notificationPush,
+          notificationPush: false,
           frequency,
         }),
       });
@@ -155,21 +154,9 @@ export const AlertModal: React.FC<AlertModalProps> = ({
             <div>
               <h2 className="text-lg font-black">{alertId ? 'Modifier votre alerte CROUS' : 'Créer une alerte CROUS'}</h2>
               <p className="text-xs text-slate-400">
-                Surveillance automatique des offres CROUS disponibles
+                Veilleo surveille les logements CROUS selon vos critères.
               </p>
             </div>
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-xs font-bold text-slate-800">Mots-clés facultatifs</label>
-            <input
-              type="text"
-              value={keywords}
-              onChange={(e) => setKeywords(e.target.value)}
-              placeholder="Ex: laverie, wifi, campus"
-              maxLength={500}
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-            />
           </div>
           <button
             onClick={onClose}
@@ -200,6 +187,18 @@ export const AlertModal: React.FC<AlertModalProps> = ({
               placeholder="Ex: Amiens, Lille, Paris..."
               className="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 text-sm font-medium"
             />
+
+            <div className="space-y-1.5 pt-2">
+              <label className="text-xs font-bold text-slate-800">Mots-clés facultatifs</label>
+              <input
+                type="text"
+                value={keywords}
+                onChange={(e) => setKeywords(e.target.value)}
+                placeholder="Ex: laverie, wifi, campus"
+                maxLength={500}
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
             {/* Quick city suggestions */}
             <div className="flex flex-wrap gap-1.5 pt-1">
               {popularCities.map((c) => (
@@ -208,8 +207,8 @@ export const AlertModal: React.FC<AlertModalProps> = ({
                   key={c}
                   onClick={() => setCity(c)}
                   className={`text-xs px-2.5 py-1 rounded-lg border transition ${city.toLowerCase() === c.toLowerCase()
-                      ? 'bg-blue-600 text-white border-blue-600 font-semibold'
-                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    ? 'bg-blue-600 text-white border-blue-600 font-semibold'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                     }`}
                 >
                   {c}
@@ -287,8 +286,8 @@ export const AlertModal: React.FC<AlertModalProps> = ({
                     key={item.id}
                     onClick={() => toggleAccommodation(item.id)}
                     className={`py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition ${isSelected
-                        ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-sm'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      ? 'border-blue-600 bg-blue-50 text-blue-700 shadow-sm'
+                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                       }`}
                   >
                     <CheckCircle2
@@ -318,8 +317,8 @@ export const AlertModal: React.FC<AlertModalProps> = ({
                     key={cohab.id}
                     onClick={() => toggleCohabitation(cohab.id)}
                     className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-semibold border transition ${cohabitationTypes.includes(cohab.id)
-                        ? 'border-blue-600 bg-blue-50 text-blue-700'
-                        : 'border-slate-200 text-slate-600'
+                      ? 'border-blue-600 bg-blue-50 text-blue-700'
+                      : 'border-slate-200 text-slate-600'
                       }`}
                   >
                     {cohab.label}
@@ -336,8 +335,8 @@ export const AlertModal: React.FC<AlertModalProps> = ({
                 type="button"
                 onClick={() => setAccessibility(!accessibility)}
                 className={`w-full py-1.5 px-3 rounded-xl text-xs font-semibold border transition flex items-center justify-center gap-1.5 ${accessibility
-                    ? 'border-blue-600 bg-blue-50 text-blue-700'
-                    : 'border-slate-200 text-slate-600'
+                  ? 'border-blue-600 bg-blue-50 text-blue-700'
+                  : 'border-slate-200 text-slate-600'
                   }`}
               >
                 <CheckCircle2
@@ -346,6 +345,21 @@ export const AlertModal: React.FC<AlertModalProps> = ({
                 Logement adapté PMR
               </button>
             </div>
+          </div>
+
+          <div className="space-y-2 pt-2 border-t border-slate-100">
+            <label htmlFor="alert-frequency" className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+              Fréquence de veille
+            </label>
+            <select
+              id="alert-frequency"
+              value={frequency}
+              onChange={() => setFrequency('standard')}
+              className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-slate-50"
+            >
+              <option value="standard">Standard · cadence serveur configurée</option>
+            </select>
+            <p className="text-[11px] text-slate-500">La cadence exacte dépend du worker de production. Les options premium viendront plus tard.</p>
           </div>
 
           {/* Step 7: Notification channels */}
@@ -369,18 +383,18 @@ export const AlertModal: React.FC<AlertModalProps> = ({
                 </div>
               </label>
 
-              <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+              <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 opacity-70">
                 <input
                   type="checkbox"
-                  checked={notificationPush}
-                  onChange={(e) => setNotificationPush(e.target.checked)}
+                  checked={false}
+                  disabled
                   className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
                 />
                 <div>
                   <span className="text-xs font-bold text-slate-800 block flex items-center gap-1">
                     <Smartphone className="w-3.5 h-3.5 text-slate-500" /> Push navigateur
                   </span>
-                  <span className="text-[10px] text-slate-500">Alertes sur écran</span>
+                  <span className="text-[10px] text-slate-500">Bientôt disponible</span>
                 </div>
               </label>
             </div>
@@ -404,7 +418,7 @@ export const AlertModal: React.FC<AlertModalProps> = ({
                 alertId ? 'Modification en cours...' : 'Création en cours...'
               ) : (
                 <>
-                  <Sparkles className="w-4 h-4" /> {alertId ? 'Enregistrer les modifications' : 'Activer la surveillance'}
+                  <Sparkles className="w-4 h-4" /> {alertId ? 'Enregistrer les modifications' : 'Activer la surveillance CROUS'}
                 </>
               )}
             </button>

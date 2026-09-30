@@ -48,7 +48,7 @@ export class ContentEngine {
     const modifierText = modifier && modifier.slug === 'pas-cher' ? ' pas cher' : '';
 
     const templates = [
-      `Vous recherchez un ${typeLabel} CROUS à ${cityName}${priceText}${modifierText} pour votre prochaine rentrée universitaire ? Grâce au système de surveillance en continu CROUS Watch, recevez une alerte dès qu’une chambre ou un studio se libère dans les résidences universitaires du secteur.`,
+      `Vous recherchez un ${typeLabel} CROUS à ${cityName}${priceText}${modifierText} pour votre prochaine rentrée universitaire ? Grâce au système de surveillance en continu Veilleo, recevez une alerte dès qu’une chambre ou un studio se libère dans les résidences universitaires du secteur.`,
       `Trouver un ${typeLabel} en résidence CROUS à ${cityName}${priceText} est souvent un défi en raison de la forte demande étudiante. Notre service indépendant analyse en temps réel les disponibilités du portail officiel TrouverUnLogement et vous prévient instantanément pour vous permettre de postuler en priorité.`,
       `Les étudiants inscrits à ${cityName} (${city.universities[0] || 'dans l’enseignement supérieur'}) bénéficient d'un parc de résidences universitaires géré par le ${city.crousCenter}. Configurez votre veille automatique pour ne manquer aucun désistement ou remise en ligne de ${typeLabel}.`,
     ];
@@ -107,7 +107,7 @@ export class ContentEngine {
     }
 
     // Generate Page Title (30 to 60 chars)
-    let pageTitle = `${h1} | CROUS Watch`;
+    let pageTitle = `${h1} | Veilleo`;
     if (pageTitle.length > 60) {
       pageTitle = `${h1} | Alertes`;
     }
@@ -126,19 +126,19 @@ export class ContentEngine {
     // Breadcrumbs
     const breadcrumbs = [
       { name: 'Accueil', path: '/' },
-      { name: 'Logements CROUS', path: '/offers' },
-      { name: city.name, path: `/logement-crous/${city.slug}` },
+      { name: 'Logements CROUS', path: '/crous' },
+      { name: city.name, path: `/crous/${city.slug}` },
     ];
     if (housingType) {
       breadcrumbs.push({
         name: housingType.name,
-        path: `/logement-crous/${city.slug}/${housingType.slug}`,
+        path: `/crous/${city.slug}/${housingType.slug}`,
       });
     }
     if (priceIntent) {
       breadcrumbs.push({
         name: priceIntent.label,
-        path: `/logement-crous/${city.slug}/${housingType ? housingType.slug : 'logement'}/${priceIntent.slug}`,
+        path: `/crous/${city.slug}/${housingType ? housingType.slug : 'logement'}/${priceIntent.slug}`,
       });
     }
 
@@ -149,7 +149,7 @@ export class ContentEngine {
     const faqs = [
       {
         question: `Comment obtenir un logement CROUS à ${city.name} ?`,
-        answer: `Pour obtenir un logement universitaire à ${city.name}, formulez vos vœux lors du Dossier Social Étudiant (DSE) entre mars et mai, ou candidatez lors de la phase complémentaire sur TrouverUnLogement dès début juillet. En cas de forte tension locative, activez une alerte sur CROUS Watch pour être prévenu des désistements.`,
+        answer: `Pour obtenir un logement universitaire à ${city.name}, formulez vos vœux lors du Dossier Social Étudiant (DSE) entre mars et mai, ou candidatez lors de la phase complémentaire sur TrouverUnLogement dès début juillet. En cas de forte tension locative, activez une alerte sur Veilleo pour être prévenu des désistements.`,
       },
       {
         question: `Quel est le loyer moyen d'une résidence CROUS à ${city.name} ?`,
@@ -157,7 +157,7 @@ export class ContentEngine {
       },
       {
         question: `Comment être averti en premier lorsqu'une place se libère à ${city.name} ?`,
-        answer: `Les logements libérés par désistement partent souvent en moins de 15 minutes. CROUS Watch scrute la plateforme officielle du CROUS en continu et vous envoie une notification avec le lien direct pour réserver.`,
+        answer: `Les logements libérés par désistement partent souvent en moins de 15 minutes. Veilleo scrute la plateforme officielle du CROUS en continu et vous envoie une notification avec le lien direct pour réserver.`,
       },
       {
         question: `Les logements universitaires de ${city.name} ouvrent-ils droit aux APL ?`,
@@ -173,7 +173,7 @@ export class ContentEngine {
       internalLinks.push({
         title: `${t.name} CROUS à ${city.name}`,
         description: `Voir les ${t.labelPlural.toLowerCase()} disponibles dans les résidences universitaires amiénoises et lilloises.`,
-        path: `/logement-crous/${city.slug}/${t.slug}`,
+        path: `/crous/${city.slug}/${t.slug}`,
         tag: t.name,
       });
     });
@@ -184,7 +184,7 @@ export class ContentEngine {
         internalLinks.push({
           title: `Logement CROUS ${city.name} ${p.label}`,
           description: `Surveiller les offres à loyer modéré sous le seuil de ${p.maxPrice} €/mois.`,
-          path: `/logement-crous/${city.slug}/${p.slug}`,
+          path: `/crous/${city.slug}/${p.slug}`,
           tag: `${p.maxPrice} € max`,
         });
       }
@@ -197,7 +197,7 @@ export class ContentEngine {
         internalLinks.push({
           title: `Logement CROUS ${otherCity.name}`,
           description: `Consulter les résidences et alertes pour les étudiants à ${otherCity.name}.`,
-          path: `/logement-crous/${otherCity.slug}`,
+          path: `/crous/${otherCity.slug}`,
           tag: otherCity.region,
         });
       });

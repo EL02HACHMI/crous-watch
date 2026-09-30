@@ -31,7 +31,7 @@ export class QualityGate {
         shouldIndex: false,
         tier: 4,
         searchIntent: 'COMMERCIAL_DISCOVERY',
-        canonicalPath: `/logement-crous`,
+        canonicalPath: `/crous`,
         reasons: [`Ville inconnue ou non couverte : "${params.citySlug}"`],
       };
     }
@@ -57,7 +57,7 @@ export class QualityGate {
           shouldIndex: false,
           tier: 4,
           searchIntent: 'NAVIGATIONAL',
-          canonicalPath: `/logement-crous/${city.slug}`,
+          canonicalPath: `/crous/${city.slug}`,
           reasons: [`Résidence non identifiée dans la base de ${city.name}`],
         };
       }
@@ -70,7 +70,7 @@ export class QualityGate {
         shouldIndex: true,
         tier: 1,
         searchIntent: 'COMMERCIAL_DISCOVERY',
-        canonicalPath: `/logement-crous/${city.slug}`,
+        canonicalPath: `/crous/${city.slug}`,
         reasons: [
           `Intention majeure de recherche : "logement CROUS ${city.name}"`,
           `Pôle universitaire majeur avec ${city.studentPopulation.toLocaleString('fr-FR')} étudiants`,
@@ -88,7 +88,7 @@ export class QualityGate {
         shouldIndex: true,
         tier: 2,
         searchIntent: 'TRANSACTIONAL',
-        canonicalPath: `/logement-crous/${city.slug}/${validHousingType.slug}`,
+        canonicalPath: `/crous/${city.slug}/${validHousingType.slug}`,
         reasons: [
           `Intention précise de type : "${validHousingType.name} CROUS à ${city.name}"`,
           `Typologie concrète présente dans les résidences de ${city.name}`,
@@ -96,7 +96,7 @@ export class QualityGate {
       };
     }
 
-    // Check if the 2nd segment is actually a price intent directly: e.g. /logement-crous/lille/moins-de-500-euros
+    // Check if the 2nd segment is actually a price intent directly: e.g. /crous/lille/moins-de-500-euros
     const directPriceIntent = PRICE_INTENTS.find((p) => p.slug === params.typeSlug?.toLowerCase());
     if (directPriceIntent && !params.priceOrModifierSlug) {
       return {
@@ -104,7 +104,7 @@ export class QualityGate {
         shouldIndex: true,
         tier: 3,
         searchIntent: 'TRANSACTIONAL',
-        canonicalPath: `/logement-crous/${city.slug}/${directPriceIntent.slug}`,
+        canonicalPath: `/crous/${city.slug}/${directPriceIntent.slug}`,
         reasons: [
           `Intention de budget étudiant directe : "logement CROUS ${city.name} ${directPriceIntent.label}"`,
           'Répond au besoin critique d’étudiants sous plafond de bourse',
@@ -125,7 +125,7 @@ export class QualityGate {
             shouldIndex: false,
             tier: 3,
             searchIntent: 'TRANSACTIONAL',
-            canonicalPath: `/logement-crous/${city.slug}/${validHousingType.slug}`,
+            canonicalPath: `/crous/${city.slug}/${validHousingType.slug}`,
             reasons: ['Prix inférieur au plancher locatif réel des studios parisiens (anti-slop rule)'],
           };
         }
@@ -135,7 +135,7 @@ export class QualityGate {
           shouldIndex: true,
           tier: 3,
           searchIntent: 'TRANSACTIONAL',
-          canonicalPath: `/logement-crous/${city.slug}/${validHousingType.slug}-${priceIntent.slug}`,
+          canonicalPath: `/crous/${city.slug}/${validHousingType.slug}-${priceIntent.slug}`,
           reasons: [
             `Requête longue traîne à forte intention : "${validHousingType.name} CROUS ${city.name} ${priceIntent.label}"`,
             'Valeur utilisateur élevée pour le filtrage par seuil budgétaire',
@@ -149,7 +149,7 @@ export class QualityGate {
           shouldIndex: true,
           tier: 3,
           searchIntent: 'TRANSACTIONAL',
-          canonicalPath: `/logement-crous/${city.slug}/${validHousingType.slug}-${modifier.slug}`,
+          canonicalPath: `/crous/${city.slug}/${validHousingType.slug}-${modifier.slug}`,
           reasons: [
             `Requête longue traîne : "${validHousingType.name} CROUS ${city.name} ${modifier.label}"`,
           ],
@@ -163,7 +163,7 @@ export class QualityGate {
       shouldIndex: false,
       tier: 3,
       searchIntent: 'COMMERCIAL_DISCOVERY',
-      canonicalPath: `/logement-crous/${city.slug}`,
+      canonicalPath: `/crous/${city.slug}`,
       reasons: ['Combinaison sans volume ni pertinence éditoriale vérifiée'],
     };
   }

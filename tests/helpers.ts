@@ -43,8 +43,10 @@ export function createMockOffer(externalId: string, city: string, overrides: Par
 
 export function createProvider(state: { offers: NormalizedHousingOffer[] }): CrousProvider {
     return {
+        id: 'test',
         name: 'TestMockProvider',
         search: async () => state.offers,
+        getStatus: async () => ({ id: 'test', name: 'TestMockProvider', status: 'ACTIVE' as const }),
     };
 }
 
