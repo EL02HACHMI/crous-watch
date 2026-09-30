@@ -1,11 +1,12 @@
 {
   "projectId": "crouswatch-26b70",
-  "appId": "1:1019587484498:web:91f3a5e79b3c4160b9788b",
+  "appId": "1:1019587484498:web:d54fd0a81194494ab9788b",
   "apiKey": "AIzaSyCCRgY61dRA-GH89ylQNVK8osA_lv-i7wA",
   "authDomain": "crouswatch-26b70.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-crouswatch-83aec6ca-5768-4ded-912a-3416e4e3e177",
   "storageBucket": "crouswatch-26b70.firebasestorage.app",
   "messagingSenderId": "1019587484498",
-  "measurementId": "G-PP26EJC63Y",
-  "oAuthClientId": "",
+  "measurementId": "",
+  "oAuthClientId": "1019587484498-lecdasm02t1sh3ct9251rju9jlh22rgk.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

@@ -1,4 +1,4 @@
-import { CrousProvider, NormalizedHousingOffer, ProviderStatus, SearchCriteria } from './types.ts';
+import type { CrousProvider, NormalizedHousingOffer, ProviderStatus, SearchCriteria } from './types.ts';
 
 export class MockCrousProvider implements CrousProvider {
   public id = 'development_mock';

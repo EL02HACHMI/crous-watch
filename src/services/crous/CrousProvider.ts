@@ -1,4 +1,4 @@
-import { CrousProvider, HousingProvider } from './types.ts';
+import type { CrousProvider, HousingProvider } from './types.ts';
 import { MockCrousProvider } from './MockCrousProvider.ts';
 import { RealCrousProvider } from './RealCrousProvider.ts';
 

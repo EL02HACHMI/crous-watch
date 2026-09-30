@@ -1,14 +1,17 @@
 import {
   CITIES_TAXONOMY,
-  CityTaxonomy,
   HOUSING_TYPES,
-  HousingTypeTaxonomy,
   PRICE_INTENTS,
-  PriceIntentTaxonomy,
   INTENT_MODIFIERS,
+} from './data/taxonomy.ts';
+import type {
+  CityTaxonomy,
+  HousingTypeTaxonomy,
+  PriceIntentTaxonomy,
   ModifierTaxonomy,
 } from './data/taxonomy.ts';
-import { QualityGate, QualityGateEvaluation } from './qualityGate.ts';
+import { QualityGate } from './qualityGate.ts';
+import type { QualityGateEvaluation } from './qualityGate.ts';
 
 export interface SeoPageContent {
   h1: string;

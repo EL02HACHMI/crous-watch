@@ -1,4 +1,4 @@
-import { NormalizedHousingOffer } from './types.ts';
+import type { NormalizedHousingOffer } from './types.ts';
 
 export class CrousNormalizer {
   public static normalizeCity(city: string): string {

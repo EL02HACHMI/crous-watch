@@ -1,4 +1,4 @@
-import { CrousProvider, NormalizedHousingOffer, ProviderStatus, SearchCriteria } from './types.ts';
+import type { CrousProvider, NormalizedHousingOffer, ProviderStatus, SearchCriteria } from './types.ts';
 import { CrousParser } from './CrousParser.ts';
 import { CrousNormalizer } from './CrousNormalizer.ts';
 
